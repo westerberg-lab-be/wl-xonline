@@ -21,7 +21,9 @@ name: ci
 #
 # **No skips.** `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS` and `WLXO_REQUIRE_PREPROC` turn a
 # missing checkout from a skip into a failure: a contract test that is allowed to not run is not
-# a contract test.
+# a contract test. **Not yet `WLXO_REQUIRE_TRIAL_STREAM`**: wl-xcon's trial stream is on its
+# `trial-stream` branch until the PI merges it, so the tests that need it skip against `main`;
+# the variable is set here once it merges (XO-006).
 
 on:
   push:

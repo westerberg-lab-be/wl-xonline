@@ -1,0 +1,212 @@
+"""What the live PC saw of each session, and what it did not (the plan's Task 4; Review Focus 1
+and 2).
+
+The tracker is handed each message the subscriber took (`take`, or `see` for a frame), decodes
+the line, and keeps, by session id, what every live number must be labeled with
+(`labels.py`):
+
+- **a late join** (`late_join`): the first line of a session seen is a trial after the first, and
+  every trial before it is named not seen;
+- **a line lost on the network** (`dropped`): a gap in one publisher's `seq`, which rises by one
+  for every line the rig offers, sent or not. `seq` runs on across the sessions one `wlx taskd`
+  serves, so a gap is read per publisher, never per session, and said in the session whose line
+  showed it;
+- **a trial that wrote no line** (`no_line`): a gap in `trial_number` with `seq` unbroken, a trial
+  cut short by a crash or a resume. Where lines were also lost, or arrived unreadable, in the
+  same gap, only how many of its trials wrote none is known, and none is named;
+- **a restart** (`restarted`): a new publisher for a session already seen. Its `seq` starts again,
+  so nothing is said lost across it, and trials missing across it are said not seen, since neither
+  stream can say whether they were lost or never written;
+- **a line dropped on this PC** (`fell_behind`): the subscriber's own count, handed in with each
+  item, so that the `seq` gap it leaves is said as this PC's and never as the network's;
+- what `parse` could not read (`unreadable`, `stream_schema`), and lines it read whose part 1
+  cannot be (`unreadable`), each counted by its reason;
+- **a demo** (`demo`), and on every session that the outcomes are the rig's scoring (`rig_scored`).
+
+What arrives while no session has been seen is kept under `None`. It holds counts and trial
+numbers only: no statistic is computed here (the plan's Global Constraints, "Math lives once").
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field, replace
+
+from wl_xonline import labels
+from wl_xonline.labels import Label
+from wl_xonline.stream import Frame
+
+#: The kinds `note` takes: what `parse` and the subscriber say.
+_NOTED = frozenset({"unreadable", "stream_schema", "fell_behind"})
+
+
+@dataclass(frozen=True)
+class Accepted:
+    """A line read: its frame, and part 1 decoded, a JSON object with a `trial_number`."""
+
+    frame: Frame
+    line: dict
+
+
+@dataclass
+class _Seen:
+    """One session's account."""
+
+    publisher: str | None = None
+    last_trial: int | None = None
+    late_join: int | None = None
+    demo: bool = False
+    dropped: int = 0
+    fell_behind: int = 0
+    no_line: list = field(default_factory=list)
+    unknown: list = field(default_factory=list)
+    restarts: int = 0
+    #: Lines whose part 1 could not be read since the last line read: each took a `seq`.
+    unread: int = 0
+    unseen: list = field(default_factory=list)
+    #: The labels counted by their text (`unreadable`, `stream_schema`), in the order first seen.
+    counted: dict = field(default_factory=dict)
+
+    def count(self, label: Label) -> None:
+        held = self.counted.get(label.text)
+        self.counted[label.text] = (label if held is None
+                                    else replace(held, count=held.count + label.count))
+
+
+class Tracker:
+    """Each session's account of what the live PC saw. `lines`, lines read; `last_received_s`,
+    the receipt time of the last frame seen; `current_session`, the session of the last frame
+    seen."""
+
+    def __init__(self) -> None:
+        self._sessions: dict[str | None, _Seen] = {}
+        #: Each publisher's last `seq` seen.
+        self._seq: dict[str, int] = {}
+        #: Lines dropped on this PC that no `seq` gap has accounted for yet.
+        self._local = 0
+        #: The subscriber's `fell_behind` as last handed in.
+        self._fell_behind = 0
+        self.lines = 0
+        self.last_received_s: float | None = None
+        self.current_session: str | None = None
+
+    def _account(self, session: str | None) -> _Seen:
+        return self._sessions.setdefault(session, _Seen())
+
+    def take(self, item: Frame | Label | None, fell_behind: int = 0) -> Accepted | None:
+        """One item from `Subscriber.get`, with the subscriber's `fell_behind` read **after** it
+        (`tracker.take(sub.get(t), sub.fell_behind)`), so every line dropped on this PC before
+        the item is known before its `seq` is read."""
+        if fell_behind > self._fell_behind:
+            self.note(labels.fell_behind(fell_behind - self._fell_behind))
+            self._fell_behind = fell_behind
+        if item is None:
+            return None
+        if isinstance(item, Label):
+            self.note(item)
+            return None
+        return self.see(item)
+
+    def note(self, label: Label) -> None:
+        """A label `parse` or the subscriber gave, kept for the current session."""
+        if label.kind not in _NOTED:
+            raise ValueError(f"only {sorted(_NOTED)} are noted, not {label.kind}")
+        seen = self._account(self.current_session)
+        if label.kind == "fell_behind":
+            seen.fell_behind += label.count
+            self._local += label.count
+        else:
+            seen.count(label)
+
+    def see(self, frame: Frame) -> Accepted | None:
+        """One frame: its gaps accounted for, its line decoded. `None` when the line cannot be
+        read, which is labeled with why."""
+        envelope = frame.envelope
+        self.last_received_s = frame.received_s
+        self.current_session = envelope.session
+        seen = self._account(envelope.session)
+
+        gap = 0
+        last = self._seq.get(envelope.publisher)
+        if last is not None and envelope.seq > last + 1:
+            gap = envelope.seq - last - 1
+            here = min(gap, self._local)
+            self._local -= here
+            seen.dropped += gap - here
+        self._seq[envelope.publisher] = envelope.seq
+        restart = seen.publisher is not None and seen.publisher != envelope.publisher
+        if restart:
+            seen.restarts += 1
+        seen.publisher = envelope.publisher
+        if envelope.demo:
+            seen.demo = True
+
+        line = self._decode(frame.line, seen)
+        if line is None:
+            seen.unread += 1
+            return None
+        # Lines not read between this one and the last read: lost, or here but unreadable.
+        unread, seen.unread = seen.unread, 0
+        trial = line["trial_number"]
+        if seen.last_trial is None:
+            if trial > 1 and seen.late_join is None:
+                seen.late_join = trial
+        elif trial > seen.last_trial + 1:
+            missing = list(range(seen.last_trial + 1, trial))
+            if restart:
+                seen.unseen += missing
+            elif gap + unread == 0:
+                seen.no_line += missing
+            elif len(missing) > gap + unread:
+                seen.unknown.append((len(missing) - gap - unread, seen.last_trial, trial))
+        seen.last_trial = trial if seen.last_trial is None else max(trial, seen.last_trial)
+        self.lines += 1
+        return Accepted(frame=frame, line=line)
+
+    @staticmethod
+    def _decode(raw: bytes, seen: _Seen) -> dict | None:
+        """Part 1 as a JSON object with a whole-number `trial_number` of 1 or more, or `None`,
+        counted unreadable with why."""
+        why = None
+        try:
+            line = json.loads(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            why = "a line that is not UTF-8"
+        except ValueError:
+            why = "a line that is not JSON"
+        else:
+            if not isinstance(line, dict):
+                why = "a line that is not a JSON object"
+            elif "trial_number" not in line:
+                why = "a line with no trial_number"
+            elif (not isinstance(line["trial_number"], int)
+                  or isinstance(line["trial_number"], bool) or line["trial_number"] < 1):
+                why = "a line whose trial_number is not a whole number, 1 or more"
+        if why is not None:
+            seen.count(labels.unreadable(why))
+            return None
+        return line
+
+    def labels(self, session: str | None) -> tuple[Label, ...]:
+        """What `session`'s numbers must be labeled with, in a fixed order: `rig_scored` first,
+        then a demo, a late join, restarts, lines lost on the network and on this PC, trials
+        with no line, and what could not be read. `None` gives what arrived before any session;
+        a session never seen has none."""
+        seen = self._sessions.get(session)
+        if seen is None:
+            return ()
+        said: list[Label] = [] if session is None else [labels.rig_scored()]
+        if seen.demo:
+            said.append(labels.demo())
+        if seen.late_join is not None:
+            said.append(labels.late_join(seen.late_join))
+        if seen.restarts:
+            said.append(labels.restarted(seen.restarts, seen.unseen))
+        if seen.dropped:
+            said.append(labels.dropped(seen.dropped))
+        if seen.fell_behind:
+            said.append(labels.fell_behind(seen.fell_behind))
+        if seen.no_line or seen.unknown:
+            said.append(labels.no_line(seen.no_line, seen.unknown))
+        said += seen.counted.values()
+        return tuple(said)

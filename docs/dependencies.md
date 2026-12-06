@@ -15,6 +15,8 @@ read from the project's own files is marked UNVERIFIED.
 - **pytest** (`>=8`, extra `dev`) — the suite. License: MIT, the `License-Expression` of pytest 9.2.0's wheel, read 2026-12-06.
 - **coverage** (`>=7.10`, extra `dev`) — what the suite covers, and the mutation harness's map (`tools/suite_progress/coverage.ini` needs 7.10's `patch = subprocess`). License: Apache-2.0, the `License` field of coverage 7.18.0's wheel, read 2026-12-06.
 - **pyyaml** (`>=6`, extra `test`) — what wl-preproc's readers need in order to import, and how `tests/test_skeleton.py` reads `wl.yaml`. License: MIT, the `License` field of PyYAML 6.0.4's wheel, read 2026-12-06.
+- **numpy** (`>=1.24`, extra `test`) — what wl-xcon's simulated sessions import, which `tests/test_stream_contract.py` streams; the floor is wl-xcon's. License: `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`, the `License-Expression` of numpy 2.5.5's wheel, read 2026-12-06.
+- **pydantic** (`>=2`, extra `test`) — what wl-xcon's simulated sessions import, as for numpy; the floor is wl-xcon's. License: MIT, the `License-Expression` of pydantic 2.14.4's wheel, read 2026-12-06.
 
 ## Lab packages (checkouts, not installed by `pip install -e .`)
 

@@ -33,8 +33,20 @@ imports and holds only `__version__ = "0.0.1"`. Created public under westerberg-
 `docs/pending-wl-xeval-amendments.md` (XE1 to XE6), `docs/pending-wl-works-amendments.md` (W1 to W4) and
 `docs/pending-wl-xcon-amendments.md` (N1, N2), each marked drafted, not yet sent; the controller relays them.
 `tests/test_docs.py` holds their shape, and `docs/backlog.md` (XO-002 to XO-005) holds what each waits on.
-Next: T2 and T3 on wl-xcon's `trial-stream` branch, and T4 here. T5 waits on XE1 to XE6 being built on wl-xeval.
-`main` moves only on the PI's merge, by name, after the whole-build review and clean CI.
+
+**T4 is built (2026-12-06, `build-1`): the stream and its labels.** `wl_xonline/labels.py` (the design's
+kinds, one sentence builder each), `wl_xonline/stream.py` (`parse`, the reader's key read here as
+wl-xcon's `read_reader_key` reads it, and `Subscriber`, a SUB thread that never blocks on the analysis) and
+`wl_xonline/tracker.py` (late joins, lines lost on the network, trials with no line, restarts, lines
+dropped on this PC, unreadable messages, demo). The live PC reads the reader's key file itself, so wl-xcon
+is never a runtime dependency; `tests/test_stream_contract.py` pins the two readers together and streams
+a 60-trial simulated pop-out session through wl-xcon's real `ZmqTrialStream`. Those tests and
+`tests/test_tracker.py` need wl-xcon's `trialstream`, which is on its `trial-stream` branch: point
+`WLXO_XCON` at a checkout of it to run them. Against wl-xcon `main` they skip, until CI sets
+`WLXO_REQUIRE_TRIAL_STREAM=1` after the merge (XO-006).
+
+Next: T5 waits on XE1 to XE6 being built on wl-xeval. `main` moves only on the PI's merge, by name, after
+the whole-build review and clean CI.
 
 ## Open with the PI
 

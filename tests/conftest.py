@@ -81,6 +81,30 @@ def xcon_root() -> Path:
 
 
 @pytest.fixture(scope="session")
+def trialstream(xcon_root: Path):
+    """wl-xcon's `wl_xcon.trialstream`, imported from the checkout: the rig's own framing
+    (`frames`), its stream (`ZmqTrialStream`) and its key files, which the tests read this
+    package against rather than a copy of them.
+
+    **Not yet on wl-xcon's `main`**: the module is on wl-xcon's `trial-stream` branch until the
+    PI merges it (the plan's T2 and T3). Until then a checkout without it skips the tests that
+    need it, and `WLXO_REQUIRE_TRIAL_STREAM=1` fails them instead; CI sets that variable once
+    the merge lands. Grep XO-006."""
+    where = xcon_root / "wl_xcon" / "trialstream.py"
+    if not where.is_file():
+        if os.environ.get("WLXO_REQUIRE_TRIAL_STREAM") == "1":
+            pytest.fail(f"WLXO_REQUIRE_TRIAL_STREAM=1 but the wl-xcon checkout has no {where}")
+        pytest.skip(f"no {where}: wl-xcon's trial stream is on its trial-stream branch until "
+                    f"it merges (XO-006)")
+    import importlib
+
+    module = importlib.import_module("wl_xcon.trialstream")
+    assert Path(module.__file__).resolve().is_relative_to(xcon_root), (
+        f"wl_xcon.trialstream was imported from {module.__file__}, not from {xcon_root}")
+    return module
+
+
+@pytest.fixture(scope="session")
 def xtasks_root() -> Path:
     """The wl-xtasks checkout, whose `tasks/<task name>/` hold the analysis declarations."""
     return _required("wl-xtasks")

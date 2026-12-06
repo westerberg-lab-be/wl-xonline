@@ -73,8 +73,8 @@ from pathlib import Path
 
 # [wl-xonline] Provenance: copied from wl-xcon's `tools/mutation_gate.py` at its `main` commit
 # [wl-xonline] 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xonline's T0). Changed:
-# [wl-xonline] `PACKAGE` is `wl_xonline`; `RETURNS` is empty and `EXEMPT` holds only `__init__`,
-# [wl-xonline] since T0's package has no other module and `undeclared()` refuses an unlisted one.
+# [wl-xonline] `PACKAGE` is `wl_xonline`; `RETURNS` names wl_xonline's own modules (from Task 4)
+# [wl-xonline] and `EXEMPT` only `__init__`, since `undeclared()` refuses an unlisted module.
 # [wl-xonline] Nothing else differs: `tests/test_skeleton.py` diffs this file against that commit's,
 # [wl-xonline] with these lines set aside. The comments' history (XC- items, CI runs, dates) and the
 # [wl-xonline] `WLX_` variable names are wl-xcon's, kept so the copy stays exact; a fix made there
@@ -89,7 +89,7 @@ PACKAGE = "wl_xonline"
 #: function is load-bearing, but no longer proof any single test isolates it.
 #: See `mutate.mutate`'s docstring; these values are the ones the workflow used
 #: when the list lived in YAML.
-RETURNS: dict[str, str] = {}
+RETURNS: dict[str, str] = {"labels": "None", "stream": "None", "tracker": "None"}
 
 #: Modules with nothing to neuter, and why. An entry here is a claim someone made,
 #: which is the point: the alternative is a module quietly absent from both lists.
