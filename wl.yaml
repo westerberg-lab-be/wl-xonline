@@ -42,8 +42,23 @@ third_party:
     why: >-
       The SUB end of wl-xcon's trial stream. The floor is wl-xcon's `console`
       extra's, so one pyzmq serves both ends.
+  - name: pydantic
+    constraint: ">=2"
+    why: >-
+      The views' models, exported as their JSON Schema; wl-xeval's report
+      models, which a view carries, are pydantic 2 too.
 
 requires:
+  - name: wl-xeval
+    pinned_at: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
+    for: the live blocks, its session model and its report's models
+    why: >-
+      A live block is wl-xeval's own block, run by its own runner on the
+      trials seen, so a live number and the later one cannot quietly
+      disagree; a moving reference would let a change there turn the live
+      numbers without anything here changing. Pinned to its build-1, which
+      holds XE1-XE6; repinned to a commit on its main before this package's
+      merge (XO-007).
   - name: wl-xcon
     for: its trial stream; its simulated sessions in tests
     why: >-

@@ -15,6 +15,7 @@ htmlcov/
 /wl-preproc/
 /wl-xtasks/
 /wl-xcon/
+/wl-xeval/
 
 # Plans' ledgers and drafts: working state, never the record
 .superpowers/

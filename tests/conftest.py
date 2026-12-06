@@ -1,22 +1,26 @@
-"""Find the three neighboring checkouts the tests read, and put wl-xcon and wl-preproc on the path.
+"""Find the four neighboring checkouts the tests read, and put wl-xcon and wl-preproc on the path.
 
 wl-xonline reads the trial stream wl-xcon's rig publishes, and runs its tests on wl-xcon's own
-simulated sessions; it reads each task's analysis declaration from wl-xtasks; and wl-xeval's
-readers, which it runs, import wl-preproc's. None of the three is installed: each is a checkout,
-found
+simulated sessions; it reads each task's analysis declaration from wl-xtasks; wl-xeval's
+readers, which the tests hold the live rows to, import wl-preproc's; and those tests read the
+session records wl-xeval's own tests copied, from its checkout. None of the four is installed by
+`pip install -e .` here: each is a checkout, found
 
 1. beside this repository (`../wl-xcon`), the natural layout on a laptop;
 2. inside it (`./wl-xcon`), where CI checks it out -- `actions/checkout` resolves its `path`
    against `$GITHUB_WORKSPACE` and refuses anything that escapes it, so `path: ../wl-xcon` fails
    the step (wl-xcon's `tests/conftest.py` records how that was found);
-3. or at the path named by `WLXO_XCON`, `WLXO_XTASKS` or `WLXO_PREPROC`, which wins when set.
+3. or at the path named by `WLXO_XCON`, `WLXO_XTASKS`, `WLXO_PREPROC` or `WLXO_XEVAL`, which wins
+   when set.
 
 wl-xcon and wl-preproc go on `sys.path`, as wl-xeval's tests put wl-preproc there: their modules
 are imported from the checkout, and `pip install -e` of either would pull its whole stack.
+**wl-xeval is not put on the path**: it is this package's dependency, installed from the commit
+`pyproject.toml` pins, and its checkout, at that commit, is read for its session fixtures alone.
 
 **A missing checkout skips the tests that need it, locally. Under `WLXO_REQUIRE_XCON=1`,
-`WLXO_REQUIRE_XTASKS=1` or `WLXO_REQUIRE_PREPROC=1` it fails them instead**, as CI sets all three:
-a contract test that is allowed to not run is not a contract test.
+`WLXO_REQUIRE_XTASKS=1`, `WLXO_REQUIRE_PREPROC=1` or `WLXO_REQUIRE_XEVAL=1` it fails them
+instead**, as CI sets all four: a contract test that is allowed to not run is not a contract test.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ _NEIGHBORS = {
     "wl-xcon": ("WLXO_XCON", "WLXO_REQUIRE_XCON", Path("wl_xcon") / "__init__.py"),
     "wl-xtasks": ("WLXO_XTASKS", "WLXO_REQUIRE_XTASKS", Path("tasks")),
     "wl-preproc": ("WLXO_PREPROC", "WLXO_REQUIRE_PREPROC", Path("wl_preproc") / "__init__.py"),
+    "wl-xeval": ("WLXO_XEVAL", "WLXO_REQUIRE_XEVAL", Path("tests") / "fixtures" / "sessions" / "PROVENANCE.md"),
 }
 
 #: The neighbors whose modules the tests import from the checkout.
@@ -114,3 +119,22 @@ def xtasks_root() -> Path:
 def preproc_root() -> Path:
     """The wl-preproc checkout, already on `sys.path`: wl-xeval's readers import it."""
     return _required("wl-preproc")
+
+
+@pytest.fixture(scope="session")
+def xeval_root() -> Path:
+    """The wl-xeval checkout, at the commit `pyproject.toml` pins, whose `tests/fixtures/sessions/`
+    hold the session records its own tests copied from wl-xcon (its `PROVENANCE.md` says how)."""
+    return _required("wl-xeval")
+
+
+@pytest.fixture(scope="session")
+def xeval_sessions(xeval_root: Path) -> dict[str, Path]:
+    """Each session folder wl-xeval's tests copied, by its path under their `sessions/`: the
+    pop-out's (`popout-standard`), the two reference sessions and the three fuzzed ones, each the
+    folder holding `xcon/trials.jsonl`."""
+    sessions = xeval_root / "tests" / "fixtures" / "sessions"
+    found = {path.parent.parent.relative_to(sessions).as_posix(): path.parent.parent
+             for path in sorted(sessions.rglob("xcon/trials.jsonl"))}
+    assert len(found) == 6, f"wl-xeval's copied sessions are six; found {sorted(found)}"
+    return found

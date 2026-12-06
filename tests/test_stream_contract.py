@@ -185,7 +185,9 @@ def test_every_line_of_a_simulated_session_arrives_labeled_rig_scored_only(
             sub.start()
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
-                rig._pub.send_multipart([b"probe", b""])  # takes no seq
+                # takes no seq; `_out` is the in-process end the relay thread forwards to the PUB
+                # (wl-xcon's trial-stream b1abd2d1 moved the PUB onto that thread)
+                rig._out.send_multipart([b"probe", b""])
                 if sub.get(0.02) is not None:
                     break
             else:

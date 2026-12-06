@@ -1,0 +1,16 @@
+# A declaration wl-xeval's check refuses, with two lines: a block it does not know, and a setting
+# the outcome grid does not have.
+format = 1
+task = "popout_search"
+title = "Refused"
+designed_by = ["builder"]
+
+[[blocks]]
+name = "no_such_block"
+when = "online"
+
+[[blocks]]
+name = "outcome_grid"
+when = "online"
+[blocks.settings]
+shade = "dark"

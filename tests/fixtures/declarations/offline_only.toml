@@ -1,0 +1,8 @@
+# A declaration marking no block live.
+format = 1
+task = "popout_search"
+title = "After the session only"
+designed_by = ["builder"]
+
+[[blocks]]
+name = "behavior_summary"

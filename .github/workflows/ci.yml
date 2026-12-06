@@ -3,11 +3,12 @@ name: ci
 # Modeled on wl-xeval's `.github/workflows/ci.yml` (its first commit, 7542014, 2026-12-06), itself
 # modeled on wl-xcon's; their comments record how each step below was found to be needed.
 #
-# **Three neighboring checkouts, inside the workspace.** wl-xonline reads the trial stream
+# **Four neighboring checkouts, inside the workspace.** wl-xonline reads the trial stream
 # wl-xcon's rig publishes and runs its tests on wl-xcon's simulated sessions; it reads a task's
-# analysis declaration from wl-xtasks; and wl-xeval's readers, which it runs, import wl-preproc's.
+# analysis declaration from wl-xtasks; wl-xeval's rig-record reader, which the tests hold the live
+# rows to, imports wl-preproc's; and wl-xeval's checkout holds the sessions those tests read.
 # `actions/checkout` resolves `path` against $GITHUB_WORKSPACE and refuses anything escaping it,
-# so each goes into `<repo>/<name>`, where `tests/conftest.py` looks after `../<name>`. All three
+# so each goes into `<repo>/<name>`, where `tests/conftest.py` looks after `../<name>`. All four
 # are public, so the default `GITHUB_TOKEN` reads them with no `token:`.
 #
 # **wl-xcon and wl-xtasks at `main`; wl-preproc at `main` too.** The plan asks for wl-preproc "at
@@ -19,8 +20,12 @@ name: ci
 # none of wl-preproc's own dependencies (its pipeline stack). So wl-sync alone is installed, at the
 # commit wl-preproc's own `pyproject.toml` pins, read at run time so the pin follows theirs.
 #
-# **No skips.** `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS` and `WLXO_REQUIRE_PREPROC` turn a
-# missing checkout from a skip into a failure: a contract test that is allowed to not run is not
+# **wl-xeval at its pin.** It is installed from the commit `pyproject.toml` pins, and its checkout
+# at that same commit gives the tests the session records its own tests copied from wl-xcon, which
+# the live rows and numbers are held to.
+#
+# **No skips.** `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS`, `WLXO_REQUIRE_PREPROC` and
+# `WLXO_REQUIRE_XEVAL` turn a missing checkout from a skip into a failure: a contract test that is allowed to not run is not
 # a contract test. **Not yet `WLXO_REQUIRE_TRIAL_STREAM`**: wl-xcon's trial stream is on its
 # `trial-stream` branch until the PI merges it, so the tests that need it skip against `main`;
 # the variable is set here once it merges (XO-006).
@@ -67,6 +72,13 @@ jobs:
           repository: westerberg-lab-be/wl-preproc
           ref: main
           path: wl-preproc
+      - name: Check out wl-xeval at the commit pyproject.toml pins, inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xeval
+          # The pin in `pyproject.toml` and `wl.yaml`; `tests/test_skeleton.py` holds the three equal.
+          ref: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
+          path: wl-xeval
       - name: Install wl-sync at wl-preproc's own pin
         # No pin found fails the step: an unpinned wl-sync would be a moving contract.
         run: |
@@ -94,6 +106,7 @@ jobs:
           WLXO_REQUIRE_XCON: "1"
           WLXO_REQUIRE_XTASKS: "1"
           WLXO_REQUIRE_PREPROC: "1"
+          WLXO_REQUIRE_XEVAL: "1"
 
   mutation:
     # A green suite proves the tests pass; this proves they can fail. Every function of each
@@ -131,6 +144,13 @@ jobs:
           repository: westerberg-lab-be/wl-preproc
           ref: main
           path: wl-preproc
+      - name: Check out wl-xeval at the commit pyproject.toml pins, inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xeval
+          # The pin in `pyproject.toml` and `wl.yaml`; `tests/test_skeleton.py` holds the three equal.
+          ref: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
+          path: wl-xeval
       - name: Install wl-sync at wl-preproc's own pin
         # No pin found fails the step: an unpinned wl-sync would be a moving contract.
         run: |
@@ -156,6 +176,7 @@ jobs:
           WLXO_REQUIRE_XCON: "1"
           WLXO_REQUIRE_XTASKS: "1"
           WLXO_REQUIRE_PREPROC: "1"
+          WLXO_REQUIRE_XEVAL: "1"
         # A new branch's first push carries an all-zero `before`, and a force-push one no longer in
         # history; the gate will not guess, so it is handed `origin/main` instead.
         run: |
@@ -200,6 +221,13 @@ jobs:
           repository: westerberg-lab-be/wl-preproc
           ref: main
           path: wl-preproc
+      - name: Check out wl-xeval at the commit pyproject.toml pins, inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xeval
+          # The pin in `pyproject.toml` and `wl.yaml`; `tests/test_skeleton.py` holds the three equal.
+          ref: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
+          path: wl-xeval
       - name: Install wl-sync at wl-preproc's own pin
         # No pin found fails the step: an unpinned wl-sync would be a moving contract.
         run: |
@@ -225,4 +253,5 @@ jobs:
           WLXO_REQUIRE_XCON: "1"
           WLXO_REQUIRE_XTASKS: "1"
           WLXO_REQUIRE_PREPROC: "1"
+          WLXO_REQUIRE_XEVAL: "1"
         run: python tools/mutation_gate.py --all

@@ -1,0 +1,484 @@
+"""Each task's live blocks (`wl_xonline/live.py`): wl-xeval's own blocks, from the task's
+declaration, on the trials seen so far, **giving the offline numbers on the same rows**.
+
+The lines are the session records wl-xeval's tests copied from wl-xcon (`xeval_sessions`), framed
+here by hand as the rig frames them, so these run against wl-xcon's `main`. The declarations are
+`tests/fixtures/declarations/`, each placed in a wl-xtasks tree of the test's own under the task's
+name.
+
+Review Focus 3 is `test_a_second_task_gets_its_own_blocks` and
+`test_a_resume_continues_the_counts_and_says_the_stream_restarted`; Review Focus 5,
+`test_a_task_without_live_blocks_says_so`.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+from pathlib import Path
+
+import pytest
+from pydantic import BaseModel, ConfigDict
+from wl_xeval import runner as xeval_runner
+from wl_xeval.blocks import BLOCKS, BlockResult, Metric
+from wl_xeval.past import Past
+from wl_xeval.preproc import read_rig_session
+
+from wl_xonline import live
+from wl_xonline.live import LiveRunner
+from wl_xonline.stream import Envelope, Frame
+from wl_xonline.tracker import Tracker
+from wl_xonline.views import FigureRef
+
+ROOT = Path(__file__).resolve().parents[1]
+DECLARATIONS = Path(__file__).resolve().parent / "fixtures" / "declarations"
+SESSION, LATER = "2027-01-14_01", "2027-01-15_01"
+PUB_A, PUB_B = "a1b2c3d4e5f60718", "0f1e2d3c4b5a6978"
+POPOUT = "popout-standard/sessions/2027-01-14_01"
+FUZZ = "fuzz/c3fuzzblfo8er8/task/2027-01-14_01"
+
+
+class _Stub:
+    """A block of the test registry: one metric, its settings none."""
+
+    version = 1
+    needs = frozenset({"trials"})
+
+    class Settings(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+    metrics = {"n": Metric("trials", "The trials.", flaggable=False)}
+
+    def run(self, task, settings, past) -> BlockResult:
+        return BlockResult(metrics={"n": len(task.trials)})
+
+
+class StubOffline(_Stub):
+    name = "stub_offline"
+
+
+class DividesByZero(_Stub):
+    name = "divides_by_zero"
+
+    def run(self, task, settings, past) -> BlockResult:
+        raise ZeroDivisionError("division by zero")
+
+
+class ReactionTimes(_Stub):
+    name = "reaction_times"
+    needs = frozenset({"trials", "events"})
+
+
+class PastReader(_Stub):
+    """Gives how many earlier sessions it was handed: a live block compares with none."""
+
+    name = "past_reader"
+
+    def run(self, task, settings, past) -> BlockResult:
+        return BlockResult(metrics={"n": len(past.sessions()) + len(past.notes)})
+
+
+REGISTRY = {**BLOCKS, **{block.name: block for block in (StubOffline, DividesByZero, ReactionTimes, PastReader)}}
+
+
+def _lines(folder: Path) -> list[dict]:
+    text = (folder / "xcon" / "trials.jsonl").read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def _place(root: Path, task: str, fixture: str) -> Path:
+    """`fixture` placed in the wl-xtasks tree at `root` as `task`'s declaration, named for it."""
+    text = (DECLARATIONS / fixture).read_text(encoding="utf-8")
+    text, found = re.subn(r'(?m)^task = "[^"]*"$', f'task = "{task}"', text)
+    assert found == 1, fixture
+    path = root / "tasks" / task / "analysis.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return root
+
+
+def _feed(runner: LiveRunner, tracker: Tracker, lines, *, task: str, session: str = SESSION,
+          publisher: str = PUB_A, seq: int = 0, demo: bool = False) -> int:
+    """Each line framed as the rig frames it, accepted by the tracker and added; the next `seq`."""
+    for line in lines:
+        frame = Frame(Envelope(1, publisher, seq, session, task, line.get("run", 0), demo),
+                      json.dumps(line).encode("utf-8"), 1.0)
+        accepted = tracker.see(frame)
+        assert accepted is not None
+        runner.add(accepted)
+        seq += 1
+    return seq
+
+
+def _view(runner: LiveRunner, task: str):
+    (found,) = [view for view in runner.snapshot()[1] if view.task == task]
+    return found
+
+
+def _block(view, name: str):
+    (found,) = [block for block in view.blocks if block.entry.name == name]
+    return found
+
+
+@pytest.fixture
+def spy(monkeypatch):
+    """The name of each block wl-xeval's `run_block` was called with, in order."""
+    called: list[str] = []
+    real = xeval_runner.run_block
+
+    def run_block(block, task, settings, past):
+        called.append(block.name)
+        return real(block, task, settings, past)
+
+    monkeypatch.setattr(xeval_runner, "run_block", run_block)
+    return called
+
+
+def test_only_online_and_both_blocks_run_live(tmp_path, xeval_sessions, spy):
+    root = _place(tmp_path, "popout_search", "each_when.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=3, tracker=tracker, registry=REGISTRY)
+    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    assert spy == ["outcome_grid", "behavior_summary"]
+    view = _view(runner, "popout_search")
+    assert [block.entry.name for block in view.blocks] == ["outcome_grid", "behavior_summary"]
+    assert all(block.entry.status == "ran" for block in view.blocks)
+
+
+def test_the_live_numbers_equal_the_offline_numbers_on_the_same_rows(tmp_path, xeval_sessions, preproc_root):
+    """After a session's last line, each live block's entry and numbers are `run_block`'s on wl-xeval's
+    own rig-record slice of the same folder: on the pop-out's session, and on every other copied."""
+    assert POPOUT in xeval_sessions
+    for name, folder in xeval_sessions.items():
+        lines = _lines(folder)
+        offline = read_rig_session(folder, lines[0]["subject"], identifier="offline")
+        (task,) = offline.tasks()
+        root = _place(tmp_path / name, task, "popout_live.toml")
+        tracker = Tracker()
+        runner = LiveRunner(root, every_trials=1, tracker=tracker)
+        _feed(runner, tracker, lines, task=task)
+        view = _view(runner, task)
+        assert view.trials_seen == len(lines)
+        assert [block.entry.name for block in view.blocks] == ["outcome_grid", "behavior_summary"], name
+        for block in view.blocks:
+            entry, numbers, figures = xeval_runner.run_block(BLOCKS[block.entry.name], offline.for_task(task), {},
+                                                             Past.empty())
+            assert entry.status == "ran", (name, entry)
+            assert block.entry == entry, name
+            assert block.numbers == numbers, (name, block.entry.name)
+            assert block.figures == [FigureRef(name=figure.name, title=figure.title, alt=figure.alt,
+                                               href=f"/views/{task}/{block.entry.name}/{figure.name}.png")
+                                     for figure in figures]
+            assert block.figures, name
+
+
+def test_numbers_build_up_trial_by_trial(tmp_path, xeval_sessions):
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker)
+    seq = 0
+    for k, line in enumerate(_lines(xeval_sessions[FUZZ])[:30], start=1):
+        seq = _feed(runner, tracker, [line], task="fuzzed", seq=seq)
+        view = _view(runner, "fuzzed")
+        assert view.trials_seen == k
+        assert _block(view, "outcome_grid").numbers.metrics["n_trials"] == k
+        assert _block(view, "behavior_summary").numbers.metrics["n_trials"] == k
+
+
+def test_every_trials_is_honored(tmp_path, xeval_sessions, spy):
+    """`every_trials=10` and 25 lines give two runs, the last on 20 lines; the view counts 25."""
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=10, tracker=tracker)
+    _feed(runner, tracker, _lines(xeval_sessions[FUZZ])[:25], task="fuzzed")
+    assert spy == ["outcome_grid", "behavior_summary"] * 2
+    view = _view(runner, "fuzzed")
+    assert view.trials_seen == 25
+    assert _block(view, "outcome_grid").numbers.metrics["n_trials"] == 20
+
+
+def test_every_trials_is_a_whole_number_from_one(tmp_path):
+    for wrong in (0, -1, True, 1.0, "1"):
+        with pytest.raises(ValueError, match="every_trials"):
+            LiveRunner(tmp_path, every_trials=wrong, tracker=Tracker())
+
+
+def test_a_failing_block_fails_alone(tmp_path, xeval_sessions):
+    root = _place(tmp_path, "popout_search", "failing.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
+    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    view = _view(runner, "popout_search")
+    failed = _block(view, "divides_by_zero")
+    assert failed.entry.status == "failed"
+    assert failed.entry.reason == "ZeroDivisionError: division by zero"
+    grid = _block(view, "outcome_grid")
+    assert grid.entry.status == "ran" and grid.numbers.metrics["n_trials"] == 3
+
+
+def test_a_live_block_is_handed_an_empty_past(tmp_path, xeval_sessions):
+    """A live view compares with no earlier session: the past each block is handed holds none."""
+    root = _place(tmp_path, "popout_search", "events_both.toml")
+    path = root / "tasks" / "popout_search" / "analysis.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace('"reaction_times"', '"past_reader"'), encoding="utf-8")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
+    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    (block,) = _view(runner, "popout_search").blocks
+    assert (block.entry.status, block.numbers.metrics) == ("ran", {"n": 0})
+
+
+def test_a_block_needing_events_is_said_not_run(tmp_path, xeval_sessions, spy, monkeypatch):
+    """`reaction_times` marked `both`: wl-xeval's check refuses the declaration, so the task says
+    so and runs nothing; and were the check ever to let it through, it is skipped live, saying no
+    live source carries events, never failed and never run."""
+    root = _place(tmp_path, "popout_search", "events_both.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
+    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    view = _view(runner, "popout_search")
+    (label,) = view.labels
+    assert label.kind == "declaration_refused"
+    assert "blocks[0].when: no live source carries events (wl-xonline phase 2)" in label.text
+    assert view.blocks == [] and spy == []
+
+    import wl_xeval.declaration
+
+    monkeypatch.setattr(wl_xeval.declaration, "check", lambda *args, **kwargs: [])
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
+    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    view = _view(runner, "popout_search")
+    assert view.labels == []
+    (block,) = view.blocks
+    assert (block.entry.name, block.entry.status, block.entry.reason) == (
+        "reaction_times", "skipped", "no live source carries events")
+    assert block.numbers is None and block.figures == [] and spy == []
+
+
+def test_a_task_without_live_blocks_says_so(tmp_path, xeval_sessions, spy):
+    """No declaration, a refused one (its lines said), and one marking nothing live: each said on
+    its task's view, and no block run, while the session's other task runs."""
+    _place(tmp_path, "refused_task", "refused.toml")
+    _place(tmp_path, "offline_task", "offline_only.toml")
+    _place(tmp_path, "popout_search", "popout_live.toml")
+    unreadable = tmp_path / "tasks" / "unreadable_task" / "analysis.toml"
+    unreadable.parent.mkdir(parents=True)
+    unreadable.write_bytes(b"\xff\xfe not text")
+    (tmp_path / "tasks" / "folder_task" / "analysis.toml").mkdir(parents=True)
+    tracker = Tracker()
+    runner = LiveRunner(tmp_path, every_trials=1, tracker=tracker)
+    line = _lines(xeval_sessions[POPOUT])[0]
+    tasks = ("missing_task", "refused_task", "offline_task", "unreadable_task", "folder_task", "Not-A-Name", "",
+             "popout_search")
+    seq = 0
+    for number, task in enumerate(tasks, start=1):
+        seq = _feed(runner, tracker, [{**line, "trial_number": number}], task=task, seq=seq)
+    assert spy == ["outcome_grid", "behavior_summary"]
+    views = {view.task: view for view in runner.snapshot()[1]}
+    assert list(views) == ["missing_task", "refused_task", "offline_task", "unreadable_task", "folder_task",
+                           "Not-A-Name", "", "popout_search"]
+    said = {task: [(label.kind, label.text) for label in view.labels] for task, view in views.items()}
+    assert said["missing_task"] == [("no_declaration", "no analysis declaration: wl-xtasks holds no "
+                                                       "tasks/missing_task/analysis.toml, so nothing runs live")]
+    (refused,) = views["refused_task"].labels
+    assert refused.kind == "declaration_refused" and refused.count == 2
+    assert refused.text.startswith("tasks/refused_task/analysis.toml is refused, so nothing runs live: ")
+    assert "blocks[0].name: no block is named 'no_such_block'" in refused.text
+    assert "blocks[1].settings.shade: Extra inputs are not permitted" in refused.text
+    assert said["offline_task"] == [("no_live_blocks", "tasks/offline_task/analysis.toml marks no block online "
+                                                       "or both, so nothing runs live")]
+    (cannot,) = views["unreadable_task"].labels
+    assert cannot.kind == "declaration_refused" and "it cannot be read: " in cannot.text
+    assert said["folder_task"] == [("no_declaration", "no analysis declaration: wl-xtasks holds no "
+                                                      "tasks/folder_task/analysis.toml, so nothing runs live")]
+    assert said["Not-A-Name"] == [("no_declaration", "no analysis declaration: 'Not-A-Name' breaks the name "
+                                                     "rule, so no declaration is named by it, so nothing runs live")]
+    assert said[""] == [("no_declaration", "no analysis declaration: the stream names no task, so nothing runs "
+                                           "live")]
+    for task in tasks[:-1]:
+        assert views[task].blocks == [] and views[task].trials_seen == 1
+    assert views["offline_task"].declaration_version.startswith("sha256:")
+    assert views["missing_task"].declaration_version is None and views["refused_task"].declaration_version is None
+    assert said["popout_search"] == [] and len(views["popout_search"].blocks) == 2
+
+
+def test_a_task_recorded_by_its_path_reads_its_declared_name(tmp_path, xeval_sessions):
+    """A run recorded before the paradigm build names its task by the file's path: its stem is the
+    declared name, as wl-xeval reads it."""
+    root = _place(tmp_path, "popout_search", "popout_live.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker)
+    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="/placeholder-root/tasks/popout_search.py")
+    (view,) = runner.snapshot()[1]
+    assert view.task == "popout_search" and view.trials_seen == 3
+    assert _block(view, "outcome_grid").figures[0].href == "/views/popout_search/outcome_grid/grid.png"
+
+
+def test_a_second_task_gets_its_own_blocks(tmp_path, xeval_sessions):
+    """Two tasks in one session: each its own declaration, blocks and counts, and more lines of one
+    leave the other's as they were."""
+    _place(tmp_path, "fuzzed", "offline_only.toml")
+    path = tmp_path / "tasks" / "fuzzed" / "analysis.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace('name = "behavior_summary"',
+                                                             'name = "behavior_summary"\nwhen = "online"'),
+                    encoding="utf-8")
+    _place(tmp_path, "popout_search", "each_when.toml")
+    tracker = Tracker()
+    runner = LiveRunner(tmp_path, every_trials=1, tracker=tracker, registry=REGISTRY)
+    fuzz = _lines(xeval_sessions[FUZZ])
+    popout = [{**line, "trial_number": 10 + number, "run": 1, "run_in_session": 2}
+              for number, line in enumerate(_lines(xeval_sessions[POPOUT]), start=1)]
+    seq = _feed(runner, tracker, fuzz[:10], task="fuzzed")
+    seq = _feed(runner, tracker, popout, task="popout_search", seq=seq)
+    first, second = runner.snapshot()[1]
+    assert (first.task, first.trials_seen, second.task, second.trials_seen) == ("fuzzed", 10, "popout_search", 3)
+    assert [block.entry.name for block in first.blocks] == ["behavior_summary"]
+    assert [block.entry.name for block in second.blocks] == ["outcome_grid", "behavior_summary"]
+    assert _block(first, "behavior_summary").numbers.metrics["n_trials"] == 10
+    assert _block(second, "behavior_summary").numbers.metrics["n_trials"] == 3
+    assert first.declaration_version != second.declaration_version
+
+    _feed(runner, tracker, [{**line, "trial_number": 13 + number} for number, line in enumerate(fuzz[10:15], 1)],
+          task="fuzzed", seq=seq)
+    first, second = runner.snapshot()[1]
+    assert (first.trials_seen, second.trials_seen) == (15, 3)
+    assert _block(first, "behavior_summary").numbers.metrics["n_trials"] == 15
+    assert _block(second, "outcome_grid").numbers.metrics["n_trials"] == 3
+
+
+def test_the_declaration_is_read_once_per_session_and_task(tmp_path, xeval_sessions, monkeypatch):
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    read: list[Path] = []
+    real = live.load
+
+    def load(path, **kwargs):
+        read.append(path)
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(live, "load", load)
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker)
+    lines = _lines(xeval_sessions[FUZZ])
+    seq = _feed(runner, tracker, lines[:5], task="fuzzed")
+    version = _view(runner, "fuzzed").declaration_version
+    _place(root, "fuzzed", "failing.toml")  # changed on disk mid-session: not read again
+    seq = _feed(runner, tracker, lines[5:10], task="fuzzed", seq=seq)
+    assert len(read) == 1 and _view(runner, "fuzzed").declaration_version == version
+    assert [block.entry.name for block in _view(runner, "fuzzed").blocks] == ["outcome_grid", "behavior_summary"]
+
+    _feed(runner, tracker, lines[:2], task="fuzzed", session=LATER, seq=seq)
+    assert len(read) == 2
+    info, views = runner.snapshot()
+    assert info.id == LATER and views[0].trials_seen == 2 and views[0].declaration_version != version
+    assert [label.kind for label in views[0].labels] == ["declaration_refused"]
+
+
+def test_a_resume_continues_the_counts_and_says_the_stream_restarted(tmp_path, xeval_sessions):
+    """Lines 1-20 from publisher A, 21-40 from B, one session: one count of 40, one restart."""
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker)
+    lines = _lines(xeval_sessions[FUZZ])[:40]
+    _feed(runner, tracker, lines[:20], task="fuzzed", publisher=PUB_A)
+    _feed(runner, tracker, lines[20:], task="fuzzed", publisher=PUB_B)
+    view = _view(runner, "fuzzed")
+    assert view.trials_seen == 40
+    for block in view.blocks:
+        assert block.numbers.metrics["n_trials"] == 40
+        restarts = [label for label in block.inputs if label.kind == "restarted"]
+        assert [(label.count, label.text) for label in restarts] == [(1, "the rig's stream restarted")]
+
+
+def test_every_block_carries_rig_scored(tmp_path, xeval_sessions):
+    """`rig_scored` on every block, a late join where the first line seen came late, and a demo
+    where the rig says so; the session's subject and demo said."""
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    lines = _lines(xeval_sessions[FUZZ])
+
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker)
+    _feed(runner, tracker, lines[:3], task="fuzzed")
+    info, (view,) = runner.snapshot()
+    assert (info.id, info.subject, info.demo) == (SESSION, "A", False)
+    for block in view.blocks:
+        assert [label.kind for label in block.inputs] == ["rig_scored"]
+
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker)
+    _feed(runner, tracker, [{key: value for key, value in line.items() if key != "subject"} for line in lines[4:8]],
+          task="fuzzed", demo=True)
+    info, (view,) = runner.snapshot()
+    assert (info.subject, info.demo) == (None, True)
+    for block in view.blocks:
+        assert [label.kind for label in block.inputs] == ["rig_scored", "demo", "late_join"]
+        (late,) = [label for label in block.inputs if label.kind == "late_join"]
+        assert late.trials == (1, 2, 3, 4)
+        assert block.numbers.metrics["n_trials"] == 4
+
+
+def test_nothing_is_said_before_a_line():
+    assert LiveRunner(Path("/nonexistent"), every_trials=1, tracker=Tracker()).snapshot() == (None, [])
+
+
+#: What a module may compute: counters of lines and labels, and sequence arithmetic, which is
+#: addition and subtraction; and a path joined with `/`, by function name.
+DIVISION_ALLOWED = {("stream.py", "_checkout_containing")}
+#: Calls that compute a statistic, by name, wherever they are reached from.
+STATISTICS = {"sum", "mean", "median", "fmean", "stdev", "pstdev", "variance", "pvariance", "average", "std",
+              "var", "nanmean", "nanmedian", "percentile", "quantile", "mode"}
+#: Modules a statistic would come from; any call through one is refused.
+MATH_MODULES = {"statistics", "numpy", "np", "math", "scipy"}
+DIVIDING = (ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.MatMult)
+
+
+def _math_in(path: Path) -> list[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    found: list[str] = []
+
+    def visit(node: ast.AST, function: str | None) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function = node.name
+        where = f"{path.name}:{getattr(node, 'lineno', '?')} in {function}"
+        if isinstance(node, (ast.BinOp, ast.AugAssign)) and isinstance(node.op, DIVIDING) and (
+                path.name, function) not in DIVISION_ALLOWED:
+            found.append(f"{where}: {type(node.op).__name__}")
+        if isinstance(node, ast.Call):
+            called = node.func
+            name = called.id if isinstance(called, ast.Name) else called.attr if isinstance(
+                called, ast.Attribute) else None
+            owner = called.value.id if isinstance(called, ast.Attribute) and isinstance(called.value,
+                                                                                       ast.Name) else None
+            if name in STATISTICS or owner in MATH_MODULES and name not in {"nan", "isfinite"}:
+                found.append(f"{where}: calls {owner + '.' if owner else ''}{name}")
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+            found.extend(f"{where}: imports {name}" for name in names
+                         if name.split(".")[0] in MATH_MODULES - {"math"})
+        for child in ast.iter_child_nodes(node):
+            visit(child, function)
+
+    visit(tree, None)
+    return found
+
+
+def test_no_math_here():
+    """No module of the package computes a statistic: no `sum`, `statistics`, numpy, mean or
+    median, and no division, but for the path joins allowed by function name. `math` gives only
+    `isfinite` and `nan`."""
+    found = [problem for path in sorted((ROOT / "wl_xonline").glob("*.py")) for problem in _math_in(path)]
+    assert found == []
+
+
+def test_the_math_check_finds_math(tmp_path):
+    """The check above, on a module that computes: it says each way."""
+    module = tmp_path / "computes.py"
+    module.write_text("import statistics\nimport numpy as np\nimport math\n\n"
+                      "def f(xs):\n    a = sum(xs) / len(xs)\n    b = statistics.median(xs)\n"
+                      "    c = np.mean(xs)\n    a //= 2\n    d = math.fsum(xs)\n    return xs.mean(), a % 2\n",
+                      encoding="utf-8")
+    found = _math_in(module)
+    assert [problem.split(": ", 1)[1] for problem in found] == [
+        "imports statistics", "imports numpy", "Div", "calls sum", "calls statistics.median", "calls np.mean",
+        "FloorDiv", "calls math.fsum", "calls xs.mean", "Mod"]

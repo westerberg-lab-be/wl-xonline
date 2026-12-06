@@ -32,7 +32,8 @@ imports and holds only `__version__ = "0.0.1"`. Created public under westerberg-
 **T1 is written (2026-12-06, branch `build-1`): the asks, as documents.**
 `docs/pending-wl-xeval-amendments.md` (XE1 to XE6), `docs/pending-wl-works-amendments.md` (W1 to W4) and
 `docs/pending-wl-xcon-amendments.md` (N1, N2), each marked drafted, not yet sent; the controller relays them.
-`tests/test_docs.py` holds their shape, and `docs/backlog.md` (XO-002 to XO-005) holds what each waits on.
+`tests/test_docs.py` holds their shape, and `docs/backlog.md` (XO-003 to XO-005) holds what each waits on.
+XE1 to XE6 are built on wl-xeval's `build-1`.
 
 **T4 is built (2026-12-06, `build-1`): the stream and its labels.** `wl_xonline/labels.py` (the design's
 kinds, one sentence builder each), `wl_xonline/stream.py` (`parse`, the reader's key read here as
@@ -45,8 +46,18 @@ a 60-trial simulated pop-out session through wl-xcon's real `ZmqTrialStream`. Th
 `WLXO_XCON` at a checkout of it to run them. Against wl-xcon `main` they skip, until CI sets
 `WLXO_REQUIRE_TRIAL_STREAM=1` after the merge (XO-006).
 
-Next: T5 waits on XE1 to XE6 being built on wl-xeval. `main` moves only on the PI's merge, by name, after
-the whole-build review and clean CI.
+**T5 is built (2026-12-06, `build-1`): the live blocks.** `wl_xonline/lines.py` makes each trial line the row
+wl-xeval's rig-record reader makes of it (`tests/test_lines.py` holds them equal, column by column, on the six
+sessions wl-xeval's tests copied) and the rows seen a `SessionView` of source `live_stream`;
+`wl_xonline/live.py` (`LiveRunner`) reads each task's declaration once per session, runs its `online` and
+`both` blocks with wl-xeval's own `runner.run_block` every `every_trials` lines, and says on the task's view
+when there is no declaration, a refused one or no live block. `wl_xonline/views.py` holds the views' models
+(T6 adds their dump, schema and `PANE_HINTS`). wl-xeval is a dependency pinned to its `build-1` at
+`ea73276b`; its checkout at the pin (`../wl-xeval`, or `WLXO_XEVAL`) gives the tests its session records.
+**`build-1` stays unpushed** until that pin is on wl-xeval's `main` (XO-007): CI cannot install it before.
+
+Next: T6 (serving the views, `wlxo run`). `main` moves only on the PI's merge, by name, after the
+whole-build review and clean CI.
 
 ## Open with the PI
 

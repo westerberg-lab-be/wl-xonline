@@ -7,8 +7,7 @@ count where it counts something. Each kind has one builder here, so a sentence i
 
 The kinds the tracker gives (`tracker.py`) are `rig_scored`, `late_join`, `dropped`, `no_line`,
 `restarted`, `unreadable`, `fell_behind`, `stream_schema` and `demo`. `no_declaration`,
-`declaration_refused` and `no_live_blocks` are the live runner's (the plan's Task 5), and have no
-builder until it is written.
+`declaration_refused` and `no_live_blocks` are the live runner's (`live.py`), each said of one task.
 """
 
 from __future__ import annotations
@@ -123,3 +122,21 @@ def stream_schema(schema: object, publisher: object, reads: int, count: int = 1)
 def demo() -> Label:
     """The rig says the session is a demo: the gaze is a person's mouse, not an animal's eye."""
     return Label("demo", "a demo session: its gaze is a mouse on the demo page, not an animal's eye")
+
+
+def no_declaration(why: str) -> Label:
+    """The task has no declaration the live runner can read, and `why`."""
+    return Label("no_declaration", f"no analysis declaration: {why}, so nothing runs live")
+
+
+def declaration_refused(path: str, lines: Iterable[str]) -> Label:
+    """The task's declaration at `path` (relative to wl-xtasks) is refused, with one line per
+    problem as wl-xeval's checks give them."""
+    lines = tuple(lines)
+    return Label("declaration_refused", f"{path} is refused, so nothing runs live: {'; '.join(lines)}",
+                 count=len(lines))
+
+
+def no_live_blocks(path: str) -> Label:
+    """The task's declaration at `path` marks no block `online` or `both`."""
+    return Label("no_live_blocks", f"{path} marks no block online or both, so nothing runs live")

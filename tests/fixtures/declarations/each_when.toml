@@ -1,0 +1,17 @@
+# One block of each `when`, over the test registry `tests/test_live.py` builds.
+format = 1
+task = "popout_search"
+title = "One block of each when"
+designed_by = ["builder"]
+
+[[blocks]]
+name = "outcome_grid"
+when = "online"
+
+[[blocks]]
+name = "behavior_summary"
+when = "both"
+
+[[blocks]]
+name = "stub_offline"
+when = "offline"
