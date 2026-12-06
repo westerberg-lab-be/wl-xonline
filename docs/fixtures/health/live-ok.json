@@ -1,0 +1,24 @@
+{
+  "verdict": "ok",
+  "readings": [
+    {
+      "key": "session",
+      "label": "Session",
+      "value": "2027-01-14_01",
+      "featured": true
+    },
+    {
+      "key": "subject",
+      "label": "Subject",
+      "value": "REFERENCE",
+      "featured": false
+    },
+    {
+      "key": "demo",
+      "label": "Demo",
+      "value": "false",
+      "featured": false
+    }
+  ],
+  "actions": []
+}

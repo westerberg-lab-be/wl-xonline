@@ -15,7 +15,7 @@ No ` — ` inside a field. Link a section, not a file, where one exists. `tests/
 
 **Finding one.** Grep the ID, a block, a repository (`wl-xcon`) or a file. The sections: brainstorms the PI asked to have later; features no plan covers yet; defects and review findings deliberately not fixed; debt; anything that needs the rig or other hardware; and asks of, or waits on, other repositories.
 
-**Next free ID: XO-008.**
+**Next free ID: XO-010.**
 
 ## Brainstorms queued for the PI
 
@@ -30,8 +30,9 @@ No ` — ` inside a field. Link a section, not a file, where one exists. `tests/
 ## Waiting on another repository
 
 - **XO-001** Declare `runs_on` in `wl.yaml` once the live-analysis PC has a machine class in wl-stack. — 2026-12-06, [the design's Goal 3](superpowers/specs/2026-12-06-wl-xonline-design.md#goals) — waits on: the PI's procurement of the live-analysis PC, and its machine class in wl-stack
-- **XO-003** Get wl.works to pull the views and figures, and say where the live PC's address and token live. — 2026-12-06, [W1 to W4](pending-wl-works-amendments.md) — waits on: wl.works accepting or amending them
 - **XO-004** Design the trial-aligned neural live output for neurofeatd and rhxfeatd. — 2026-12-06, [N1](pending-wl-xcon-amendments.md#n1-a-neural-live-format-for-whoever-builds-neurofeatd-and-rhxfeatd) — waits on: a measurement of the recording PCs' headroom with that output running
 - **XO-005** Get the chosen array object written in the trial line. — 2026-12-06, [N2](pending-wl-xcon-amendments.md#n2-the-chosen-object) — waits on: wl-xcon and wl-preproc accepting a record addition
 - **XO-006** Set `WLXO_REQUIRE_TRIAL_STREAM=1` in CI's test and mutation jobs, so the trial stream's tests can no longer skip. — 2026-12-06, [the trialstream fixture](../tests/conftest.py) — waits on: the PI's merge of wl-xcon's trial-stream branch into its main
 - **XO-007** Repin wl-xeval to a commit on its main in `pyproject.toml`, `wl.yaml` and CI, then push build-1 for CI. — 2026-12-06, [the pin's test](../tests/test_skeleton.py) — waits on: the PI's merge of wl-xeval's build-1 into its main
+- **XO-008** Tell wl-xeval that `render_png`'s same-bytes promise holds for a figure's first rendering only. — 2026-12-06, [P6](pitfalls.md#p6-a-figures-png-is-its-first-rendering) — waits on: the controller relaying it to wl-xeval
+- **XO-009** Stop a line's cost growing with the trials seen: each `LiveRunner.add` rebuilds the task's rows and reruns its blocks (a median 1.28 s a line over lines 4901 to 5000 at `every_trials` 1, on the dev Mac under load). Choose between rebuilding rows incrementally and a larger default `every_trials`. — 2026-12-06, [the measurement](measurements/dev-machine/2026-12-06-live-runner.md) — waits on: the controller placing it in the plan

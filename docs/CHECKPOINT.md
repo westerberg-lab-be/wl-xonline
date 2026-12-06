@@ -4,61 +4,48 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-06)
 
-**T0 of the plan is done: the repository exists and holds its skeleton.** The package `wl_xonline`
-imports and holds only `__version__ = "0.0.1"`. Created public under westerberg-lab-be on the PI's
-"Approve and create the repo" (2026-12-06) and registered in wl-orchestrator as `wl-xonline`,
-`scaffolded`.
+**T0 to T6 of the plan are built, on `build-1` (unpushed: XO-007).** The design
+(`docs/superpowers/specs/2026-12-06-wl-xonline-design.md`, approved by the PI 2026-12-06) and the plan
+(`docs/superpowers/plans/2026-12-06-wl-xonline.md`) are executed subagent-driven, one builder a task and one review
+for the whole build.
 
-- **The design** (approved by the PI, 2026-12-06):
-  `docs/superpowers/specs/2026-12-06-wl-xonline-design.md`.
-- **The plan**: `docs/superpowers/plans/2026-12-06-wl-xonline.md`, executed subagent-driven, one
-  builder a task and one review for the whole build. Both moved here from wl-xcon's
-  `base-analyses` branch at T0.
-- **The tests**: `tests/test_skeleton.py` (the package imports, the license is wl-xcon's, no
-  retired navy or color word, the manifest names this package, and the mutation tools differ from
-  wl-xcon's only in the constants that name the package) and `tests/test_backlog.py` (wl-xcon's,
-  with `XO-` IDs). `tests/conftest.py` finds the wl-xcon, wl-xtasks and wl-preproc checkouts, puts
-  wl-xcon and wl-preproc on `sys.path`, and gives every later task `xcon_root`, `xtasks_root` and
-  `preproc_root`.
-- **CI** (`.github/workflows/ci.yml`): pytest on 3.11 and 3.13 with all three checkouts required,
-  the mutation gate on changed modules each push, the full sweep nightly.
-  `.github/workflows/manifest.yml` runs `wl-check` at wl-manifest's pinned commit.
-- **`wl.yaml` has no `runs_on`**: the live-analysis PC has no machine class in wl-stack yet
-  (XO-001). It consumes `trial-stream`, which no package publishes until wl-xcon's T3 lands, so
-  `wlo validate` warns V014 until then.
+- **T0**: the repository, registered in wl-orchestrator as `wl-xonline`, `scaffolded`. `tests/conftest.py` finds the
+  wl-xcon, wl-xtasks, wl-preproc and wl-xeval checkouts (`WLXO_XCON` and the rest override).
+- **T1**: the asks, as documents: `docs/pending-wl-xeval-amendments.md` (XE1 to XE6, built on wl-xeval's `build-1`),
+  `docs/pending-wl-works-amendments.md` (W1 to W4, **all answered by wl.works on 2026-12-06** and built here in T6) and
+  `docs/pending-wl-xcon-amendments.md` (N1, N2; XO-004, XO-005).
+- **T4**: `labels.py`, `stream.py` (the reader's key read here; `Subscriber`) and `tracker.py`. The tests that need
+  wl-xcon's `trialstream` skip against wl-xcon `main` until its trial-stream branch merges (XO-006); point `WLXO_XCON`
+  at a checkout of that branch to run them.
+- **T5**: `lines.py` (a line as wl-xeval's rig-record row) and `live.py` (`LiveRunner`: each task's `online`/`both`
+  blocks with wl-xeval's `runner.run_block`). wl-xeval is pinned to its `build-1` at `ea73276b`.
+- **T6**: the views served, and `wlxo run`.
+  - `views.py`: `dump` (strict JSON), `export_schema` (`docs/schemas/views.json`, diffed in CI), `PANE_HINTS`, and the
+    byte bounds stated as `x-max-bytes` (`VIEWS_MAX_BYTES`, `FIGURE_MAX_BYTES`), sized from
+    `docs/measurements/dev-machine/2026-12-06-live-runner.md`.
+  - `httpd.py`: `GET`/`HEAD` only (every other method a JSON 405), the bearer token on every path (one 401), the
+    protocol's Part 1 `GET /health` for wl.works' new `live` lab-host kind, `GET /views`, and each figure rendered once
+    for each time its block drew it. No log line holds a header, a query or a path but a route's.
+  - `cli.py`: `wlxo run` (three threads; every number a flag labeled "(default, a choice, unmeasured)") and
+    `wlxo schemas export`. `--quiet-after` decides "receiving", so `/health` names no session once the stream is quiet.
+  - The tracker and the runner keep the `--sessions` most recent sessions (8 by default), and figures for the current
+    session alone.
+  - `docs/fixtures/views/` (five pop-out samples) and `docs/fixtures/health/` (two answers), made by
+    `tools/sample_views.py`; `tools/measure_live.py` measured the runner on this dev Mac. A line's cost
+    grows with the trials seen, since every line reruns the blocks over all of them (XO-009).
+  - `tests/test_end_to_end.py`: `wlxo run` reads `wlx run --trial-stream` (no `--link`) end to end; it needs wl-xcon's
+    trial stream, so it skips against wl-xcon `main` (XO-006).
+
+**Running the suite here.** `../wl-xeval` is another builder's working checkout and moves; the suite must read
+wl-xeval at the pin. A clone at the pin, put first on `PYTHONPATH` and named by `WLXO_XEVAL`, does it (the editable
+install's finder comes after `PYTHONPATH`).
 
 ## What is next
 
-**T1 is written (2026-12-06, branch `build-1`): the asks, as documents.**
-`docs/pending-wl-xeval-amendments.md` (XE1 to XE6), `docs/pending-wl-works-amendments.md` (W1 to W4) and
-`docs/pending-wl-xcon-amendments.md` (N1, N2), each marked drafted, not yet sent; the controller relays them.
-`tests/test_docs.py` holds their shape, and `docs/backlog.md` (XO-003 to XO-005) holds what each waits on.
-XE1 to XE6 are built on wl-xeval's `build-1`.
-
-**T4 is built (2026-12-06, `build-1`): the stream and its labels.** `wl_xonline/labels.py` (the design's
-kinds, one sentence builder each), `wl_xonline/stream.py` (`parse`, the reader's key read here as
-wl-xcon's `read_reader_key` reads it, and `Subscriber`, a SUB thread that never blocks on the analysis) and
-`wl_xonline/tracker.py` (late joins, lines lost on the network, trials with no line, restarts, lines
-dropped on this PC, unreadable messages, demo). The live PC reads the reader's key file itself, so wl-xcon
-is never a runtime dependency; `tests/test_stream_contract.py` pins the two readers together and streams
-a 60-trial simulated pop-out session through wl-xcon's real `ZmqTrialStream`. Those tests and
-`tests/test_tracker.py` need wl-xcon's `trialstream`, which is on its `trial-stream` branch: point
-`WLXO_XCON` at a checkout of it to run them. Against wl-xcon `main` they skip, until CI sets
-`WLXO_REQUIRE_TRIAL_STREAM=1` after the merge (XO-006).
-
-**T5 is built (2026-12-06, `build-1`): the live blocks.** `wl_xonline/lines.py` makes each trial line the row
-wl-xeval's rig-record reader makes of it (`tests/test_lines.py` holds them equal, column by column, on the six
-sessions wl-xeval's tests copied) and the rows seen a `SessionView` of source `live_stream`;
-`wl_xonline/live.py` (`LiveRunner`) reads each task's declaration once per session, runs its `online` and
-`both` blocks with wl-xeval's own `runner.run_block` every `every_trials` lines, and says on the task's view
-when there is no declaration, a refused one or no live block. `wl_xonline/views.py` holds the views' models
-(T6 adds their dump, schema and `PANE_HINTS`). wl-xeval is a dependency pinned to its `build-1` at
-`ea73276b`; its checkout at the pin (`../wl-xeval`, or `WLXO_XEVAL`) gives the tests its session records.
-**`build-1` stays unpushed** until that pin is on wl-xeval's `main` (XO-007): CI cannot install it before.
-
-Next: T6 (serving the views, `wlxo run`). `main` moves only on the PI's merge, by name, after the
+T7: check 10's runner (`gate.py`, `wlxo check`) and the pop-out's live blocks, with STOP S3 put to the PI. Then T8
+(the console's pane, wl-xcon `live-pane`, after S1) and T9. `main` moves only on the PI's merge, by name, after the
 whole-build review and clean CI.
 
 ## Open with the PI
 
-Nothing from T0 or T1. W4 (where the live PC's address and token live) is wl.works' to answer. The plan's "STOP points for the PI" section lists where the build stops for him.
+Nothing from T6. The plan's "STOP points for the PI" section lists where the build stops for him next (S3 in T7).

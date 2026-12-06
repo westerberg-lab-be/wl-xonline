@@ -25,6 +25,14 @@ the line, and keeps, by session id, what every live number must be labeled with
 
 What arrives while no session has been seen is kept under `None`. It holds counts and trial
 numbers only: no statistic is computed here (the plan's Global Constraints, "Math lives once").
+
+**What it keeps is bounded** (the controller's carry to Task 6: memory must not grow without limit
+on a live PC that runs for days). It keeps the accounts of the `sessions` sessions seen most
+recently, and forgets the oldest beyond them, never the current one; and it keeps the last `seq`
+only of the publishers those sessions last heard from. A forgotten session seen again starts a new
+account, read as one never seen (a late join, where its first line is not trial 1), and a
+forgotten publisher heard again has no `seq` to read a gap against, so nothing is said lost
+before its first line. Within a session, what grows is one entry for each trial named not seen.
 """
 
 from __future__ import annotations
@@ -38,6 +46,18 @@ from wl_xonline.stream import Frame
 
 #: The kinds `note` takes: what `parse` and the subscriber say.
 _NOTED = frozenset({"unreadable", "stream_schema", "fell_behind"})
+
+#: How many sessions' state the tracker and the live runner keep, the most recent, by default:
+#: `wlxo run --sessions` (a choice, unmeasured). The rig runs its sessions one after another, so
+#: a few more than one covers a resume after a demo or a test session in between.
+SESSIONS = 8
+
+
+def check_sessions(sessions: object) -> int:
+    """`sessions`, when it is a whole number, 1 or more; otherwise a `ValueError` saying so."""
+    if isinstance(sessions, bool) or not isinstance(sessions, int) or sessions < 1:
+        raise ValueError(f"sessions is a whole number, 1 or more, not {sessions!r}")
+    return sessions
 
 
 @dataclass(frozen=True)
@@ -74,11 +94,13 @@ class _Seen:
 
 
 class Tracker:
-    """Each session's account of what the live PC saw. `lines`, lines read; `last_received_s`,
-    the receipt time of the last frame seen; `current_session`, the session of the last frame
-    seen."""
+    """Each session's account of what the live PC saw, of the `sessions` sessions seen most
+    recently. `lines`, lines read; `last_received_s`, the receipt time of the last frame seen;
+    `current_session`, the session of the last frame seen."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, sessions: int = SESSIONS) -> None:
+        self._keep = check_sessions(sessions)
+        #: Each session's account, the most recently seen last.
         self._sessions: dict[str | None, _Seen] = {}
         #: Each publisher's last `seq` seen.
         self._seq: dict[str, int] = {}
@@ -91,7 +113,21 @@ class Tracker:
         self.current_session: str | None = None
 
     def _account(self, session: str | None) -> _Seen:
-        return self._sessions.setdefault(session, _Seen())
+        """`session`'s account, made when there is none, and moved to the most recent."""
+        seen = self._sessions.pop(session, None)
+        self._sessions[session] = _Seen() if seen is None else seen
+        return self._sessions[session]
+
+    def _forget(self) -> None:
+        """Forget the oldest sessions beyond the `sessions` kept, never the current one nor what
+        came before any session, and every publisher no kept session last heard from."""
+        named = [session for session in self._sessions if session is not None]
+        for session in named[:max(0, len(named) - self._keep)]:
+            if session != self.current_session:
+                del self._sessions[session]
+        heard = {seen.publisher for seen in self._sessions.values()}
+        for publisher in [publisher for publisher in self._seq if publisher not in heard]:
+            del self._seq[publisher]
 
     def take(self, item: Frame | Label | None, fell_behind: int = 0) -> Accepted | None:
         """One item from `Subscriber.get`, with the subscriber's `fell_behind` read **after** it
@@ -140,6 +176,8 @@ class Tracker:
         seen.publisher = envelope.publisher
         if envelope.demo:
             seen.demo = True
+
+        self._forget()
 
         line = self._decode(frame.line, seen)
         if line is None:

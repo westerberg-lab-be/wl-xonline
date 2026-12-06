@@ -1,0 +1,530 @@
+{
+  "$defs": {
+    "BlockEntry": {
+      "additionalProperties": false,
+      "description": "A block's outcome. `numbers` is its `numbers.json`, relative to the task's folder: present\nwhen it ran, and when it failed (its notes then hold the traceback).",
+      "properties": {
+        "figures": {
+          "items": {
+            "$ref": "#/$defs/FigureEntry"
+          },
+          "title": "Figures",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "numbers": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Numbers"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ran",
+            "skipped",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "status"
+      ],
+      "title": "BlockEntry",
+      "type": "object"
+    },
+    "BlockNumbers": {
+      "additionalProperties": false,
+      "description": "A block's numbers, numbers.json, with each metric's unit beside it and the block's version. At most 8388608 bytes (NUMBERS_MAX_BYTES, an engineering default): a writer refuses a larger file whole, never cutting it.",
+      "properties": {
+        "block": {
+          "title": "Block",
+          "type": "string"
+        },
+        "block_version": {
+          "title": "Block Version",
+          "type": "integer"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "schema": {
+          "const": "wl-xeval/block_numbers/1",
+          "default": "wl-xeval/block_numbers/1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "tables": {
+          "additionalProperties": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "title": "Tables",
+          "type": "object"
+        },
+        "units": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Units",
+          "type": "object"
+        }
+      },
+      "required": [
+        "block",
+        "block_version",
+        "metrics",
+        "units"
+      ],
+      "title": "BlockNumbers",
+      "type": "object",
+      "x-max-bytes": 8388608
+    },
+    "FigureEntry": {
+      "additionalProperties": false,
+      "description": "A block's figure: its title, alt text and PNG file, relative to the task's folder; the bound is the PNG file's. At most 2097152 bytes (FIGURE_MAX_BYTES, an engineering default): a writer refuses a larger file whole, never cutting it.",
+      "properties": {
+        "alt": {
+          "title": "Alt",
+          "type": "string"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "alt",
+        "file"
+      ],
+      "title": "FigureEntry",
+      "type": "object",
+      "x-max-bytes": 2097152
+    },
+    "FigureRef": {
+      "additionalProperties": false,
+      "description": "A block's figure: its name, title, alt text and the path its PNG is fetched at, behind the same bearer token; the bound is the PNG's. At most 524288 bytes (FIGURE_MAX_BYTES, an engineering default sized from measured shapes): the live PC refuses a larger answer whole, never cutting it.",
+      "properties": {
+        "alt": {
+          "title": "Alt",
+          "type": "string"
+        },
+        "href": {
+          "title": "Href",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "alt",
+        "href"
+      ],
+      "title": "FigureRef",
+      "type": "object",
+      "x-max-bytes": 524288
+    },
+    "Label": {
+      "additionalProperties": false,
+      "description": "One thing a live view must say: its `kind` (one of `LABEL_KINDS`), the sentence shown\n(`text`), the trials it names, and how many of what it counts.",
+      "properties": {
+        "count": {
+          "default": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "trials": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Trials",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "title": "Label",
+      "type": "object"
+    },
+    "LiveBlock": {
+      "additionalProperties": false,
+      "description": "One live block: wl-xeval's entry and numbers for it, the labels on what it was run on\n(`inputs`), its figures, and how the pane lays it out (None: its metrics alone).",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/BlockEntry"
+        },
+        "figures": {
+          "items": {
+            "$ref": "#/$defs/FigureRef"
+          },
+          "title": "Figures",
+          "type": "array"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "numbers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlockNumbers"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pane": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaneHint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "entry"
+      ],
+      "title": "LiveBlock",
+      "type": "object"
+    },
+    "PaneHint": {
+      "additionalProperties": false,
+      "description": "How the console's pane lays out a block's table: which `table`, its `rows` and `columns`\nkeys, the `value` shown in a cell and its count `n`.",
+      "properties": {
+        "columns": {
+          "title": "Columns",
+          "type": "string"
+        },
+        "n": {
+          "title": "N",
+          "type": "string"
+        },
+        "rows": {
+          "title": "Rows",
+          "type": "string"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "rows",
+        "columns",
+        "value",
+        "n"
+      ],
+      "title": "PaneHint",
+      "type": "object"
+    },
+    "RunnerInfo": {
+      "additionalProperties": false,
+      "description": "What ran the live blocks: this package's and wl-xeval's versions, and the wl-xtasks commit\nwhose declarations were read (None where it is not known).",
+      "properties": {
+        "wl_xeval_version": {
+          "title": "Wl Xeval Version",
+          "type": "string"
+        },
+        "wl_xonline_version": {
+          "title": "Wl Xonline Version",
+          "type": "string"
+        },
+        "xtasks_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xtasks Commit"
+        }
+      },
+      "required": [
+        "wl_xonline_version",
+        "wl_xeval_version"
+      ],
+      "title": "RunnerInfo",
+      "type": "object"
+    },
+    "SessionInfo": {
+      "additionalProperties": false,
+      "description": "The session the views are of: its id as the rig names it, its animal (None where no line\nsaid), and whether the rig says it is a demo.",
+      "properties": {
+        "demo": {
+          "title": "Demo",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject"
+        }
+      },
+      "required": [
+        "id",
+        "demo"
+      ],
+      "title": "SessionInfo",
+      "type": "object"
+    },
+    "StreamState": {
+      "additionalProperties": false,
+      "description": "The trial stream as the live PC sees it. `last_line_age_s` is the age of the last line on\nthe live PC's own monotonic clock: a fact about this PC, not a latency.",
+      "properties": {
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "last_line_age_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Line Age S"
+        },
+        "lines": {
+          "title": "Lines",
+          "type": "integer"
+        },
+        "publisher": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publisher"
+        },
+        "receiving": {
+          "title": "Receiving",
+          "type": "boolean"
+        },
+        "stream_schema": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stream Schema"
+        }
+      },
+      "required": [
+        "endpoint",
+        "receiving",
+        "lines"
+      ],
+      "title": "StreamState",
+      "type": "object"
+    },
+    "TaskView": {
+      "additionalProperties": false,
+      "description": "One task of the session: its declaration's version (None with none read), the trials seen,\nwhat is said of the task itself (`no_declaration`, `declaration_refused`, `no_live_blocks`),\nand its live blocks as last run.",
+      "properties": {
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/LiveBlock"
+          },
+          "title": "Blocks",
+          "type": "array"
+        },
+        "declaration_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Declaration Version"
+        },
+        "labels": {
+          "items": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "trials_seen": {
+          "title": "Trials Seen",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task",
+        "trials_seen"
+      ],
+      "title": "TaskView",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a live-analysis PC answers on GET /views: the trial stream as it sees it, the session it is receiving, what every number must be labeled with, and each task's live blocks, run by wl-xeval's own code on the trials seen. A live view, never the session's report. The wl-xeval models it embeds keep their own schemas, whose bounds are their files' in wl-xeval's report tree, not this answer's. At most 131072 bytes (VIEWS_MAX_BYTES, an engineering default sized from measured shapes): the live PC refuses a larger answer whole, never cutting it.",
+  "properties": {
+    "labels": {
+      "items": {
+        "$ref": "#/$defs/Label"
+      },
+      "title": "Labels",
+      "type": "array"
+    },
+    "runner": {
+      "$ref": "#/$defs/RunnerInfo"
+    },
+    "schema": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema",
+      "type": "integer"
+    },
+    "session": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SessionInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "stream": {
+      "$ref": "#/$defs/StreamState"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/TaskView"
+      },
+      "title": "Tasks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "runner",
+    "stream"
+  ],
+  "title": "Views",
+  "type": "object",
+  "x-max-bytes": 131072
+}

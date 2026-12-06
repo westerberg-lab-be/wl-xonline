@@ -1,0 +1,12 @@
+{
+  "verdict": "degraded",
+  "readings": [
+    {
+      "key": "receiving",
+      "label": "Receiving",
+      "value": "no: its last line arrived 412 s ago on this PC's clock",
+      "featured": true
+    }
+  ],
+  "actions": []
+}

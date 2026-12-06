@@ -12,7 +12,7 @@ read from the project's own files is marked UNVERIFIED.
 
 - **wl-xeval** (pinned to `ea73276b901cb4a50a7e3cb8717d2232d6dacca0`, its `build-1`) — the live blocks are its own, run by its runner on the trials seen; installed from GitHub at the pin, and its checkout at the pin read for its session fixtures in tests. Repinned to a commit on its `main` before this package's merge (XO-007). License: Apache-2.0; its `LICENSE` is a byte copy of this repository's, compared 2026-12-06.
 - **pydantic** (`>=2`) — the views' models; wl-xeval's report models, which a view carries, are pydantic 2 too. License: MIT, the `License-Expression` of pydantic 2.14.4's wheel, read 2026-12-06.
-- **numpy** and **matplotlib**, wl-xeval's own dependencies, installed with it and not imported here: numpy `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`, the `License-Expression` of numpy 2.5.5's wheel; matplotlib the Matplotlib License, a PSF-based permissive license ("License agreement for matplotlib versions 1.3.0 and later", the `License` field of matplotlib 3.11.2's wheel). Both read 2026-12-06.
+- **numpy** and **matplotlib**, wl-xeval's own dependencies, installed with it and not imported here directly (`wlxo run` renders a figure with wl-xeval's `render_png`, which imports matplotlib): numpy `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`, the `License-Expression` of numpy 2.5.5's wheel; matplotlib the Matplotlib License, a PSF-based permissive license ("License agreement for matplotlib versions 1.3.0 and later", the `License` field of matplotlib 3.11.2's wheel). Both read 2026-12-06.
 
 ## Development and tests
 

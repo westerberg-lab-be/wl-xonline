@@ -418,6 +418,62 @@ def test_every_block_carries_rig_scored(tmp_path, xeval_sessions):
         assert block.numbers.metrics["n_trials"] == 4
 
 
+def test_what_is_kept_is_bounded_by_sessions(tmp_path, xeval_sessions):
+    """The tracker and the runner keep the `sessions` sessions seen most recently: an older one is
+    forgotten, and seen again starts again from its next line, said as a late join; a publisher no
+    kept session last heard from is forgotten with it, so no gap is read against its old `seq`.
+    Kept, the same lines continue the counts and a gap is said."""
+    lines = _lines(xeval_sessions[POPOUT])
+    publishers = ["a1b2c3d4e5f60718", "0f1e2d3c4b5a6978", "1111222233334444", "5555666677778888"]
+    for keep, forgotten in ((2, True), (8, False)):
+        root = _place(tmp_path / str(keep), "popout_search", "popout_live.toml")
+        tracker = Tracker(sessions=keep)
+        runner = LiveRunner(root, every_trials=1, tracker=tracker, sessions=keep)
+        for session, publisher in zip(("s-a", "s-b", "s-c"), publishers, strict=False):
+            _feed(runner, tracker, lines, task="popout_search", session=session, publisher=publisher)
+        assert (tracker.labels("s-a") == ()) is forgotten
+        _feed(runner, tracker, lines[2:], task="popout_search", session="s-a", publisher=publishers[3])
+        (view,) = runner.snapshot()[1]
+        assert view.trials_seen == (1 if forgotten else 4), keep
+        kinds = [label.kind for label in tracker.labels("s-a")]
+        assert ("late_join" in kinds) is forgotten and ("restarted" in kinds) is not forgotten, kinds
+        # s-b's publisher's next line, 10 past its last: lost lines only while s-b is kept.
+        _feed(runner, tracker, lines[:1], task="popout_search", session="s-d", publisher=publishers[1], seq=12)
+        assert ("dropped" in [label.kind for label in tracker.labels("s-d")]) is not forgotten, keep
+
+
+def test_a_figure_is_held_for_the_current_session_alone(tmp_path, xeval_sessions):
+    """`figure` names a figure of the current session's task as last drawn, with its key; another
+    session's line lets the earlier session's figures go, and they are not found on its return
+    until its blocks draw again."""
+    root = _place(tmp_path, "popout_search", "popout_live.toml")
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=3, tracker=tracker)
+    lines = _lines(xeval_sessions[POPOUT])
+    _feed(runner, tracker, lines, task="popout_search")
+    key, figure = runner.figure("popout_search", "outcome_grid", "grid")
+    assert key == (SESSION, "popout_search", "outcome_grid", "grid", 3)
+    assert figure.name == "grid" and figure.figure is not None
+    assert runner.figure("popout_search", "outcome_grid", "nothing") is None
+    assert runner.figure("popout_search", "behavior_summary", "grid") is None
+    assert runner.figure("other_task", "outcome_grid", "grid") is None
+    _feed(runner, tracker, lines[:1], task="popout_search", session=LATER, publisher=PUB_B)
+    assert runner.figure("popout_search", "outcome_grid", "grid") is None
+    _feed(runner, tracker, lines[:1], task="popout_search", session=SESSION, publisher=PUB_A, seq=3)
+    assert runner.figure("popout_search", "outcome_grid", "grid") is None
+    _feed(runner, tracker, lines[1:3], task="popout_search", session=SESSION, publisher=PUB_A, seq=4)
+    assert runner.figure("popout_search", "outcome_grid", "grid")[0][-1] == 6
+    assert _block(_view(runner, "popout_search"), "outcome_grid").pane is not None
+
+
+def test_sessions_is_a_whole_number_from_one(tmp_path):
+    for sessions in (0, -1, True, 1.5, "2"):
+        with pytest.raises(ValueError):
+            Tracker(sessions=sessions)
+        with pytest.raises(ValueError):
+            LiveRunner(tmp_path, every_trials=1, tracker=Tracker(), sessions=sessions)
+
+
 def test_nothing_is_said_before_a_line():
     assert LiveRunner(Path("/nonexistent"), every_trials=1, tracker=Tracker()).snapshot() == (None, [])
 

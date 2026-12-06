@@ -89,8 +89,8 @@ PACKAGE = "wl_xonline"
 #: function is load-bearing, but no longer proof any single test isolates it.
 #: See `mutate.mutate`'s docstring; these values are the ones the workflow used
 #: when the list lived in YAML.
-RETURNS: dict[str, str] = {"labels": "None", "lines": "None", "live": "None", "stream": "None",
-                           "tracker": "None", "views": "None"}
+RETURNS: dict[str, str] = {"cli": "None", "httpd": "None", "labels": "None", "lines": "None", "live": "None",
+                           "stream": "None", "tracker": "None", "views": "None"}
 
 #: Modules with nothing to neuter, and why. An entry here is a claim someone made,
 #: which is the point: the alternative is a module quietly absent from both lists.

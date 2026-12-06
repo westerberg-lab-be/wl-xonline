@@ -7,10 +7,23 @@ read-only on a pane of the rig's console and on wl.works. It only shows: it rais
 it never stops, changes or steers a session. Behavior first; neural blocks follow once a live
 neural source exists.
 
-**Status: scaffolded.** The package imports and holds nothing else yet. Where the build is lives in
-`docs/CHECKPOINT.md`; the design is `docs/superpowers/specs/2026-12-06-wl-xonline-design.md` and
-the plan `docs/superpowers/plans/2026-12-06-wl-xonline.md`. The package's stage is what
-wl-orchestrator's registry says.
+**Status: being built.** Where the build is lives in `docs/CHECKPOINT.md`; the design is
+`docs/superpowers/specs/2026-12-06-wl-xonline-design.md` and the plan
+`docs/superpowers/plans/2026-12-06-wl-xonline.md`. The package's stage is what wl-orchestrator's
+registry says.
+
+## Running the live PC
+
+```sh
+wlxo run --stream tcp://RIG:PORT --stream-key READER.key --xtasks ../wl-xtasks \
+         --http 0.0.0.0:PORT --token-file TOKEN
+```
+
+`--stream-key` is this reader's key file, made on the rig by `wlx trial-stream-key reader`;
+`--token-file` holds the bearer token every request must carry. Both stay outside any git checkout.
+It serves `GET /health`, `GET /views` and the views' figures, read-only (`wlxo run --help` lists the
+settings, each default labeled). `wlxo schemas export DIR` writes `views.json`, the contract wl.works
+and the console read; `docs/fixtures/` holds samples.
 
 ## Working on it
 

@@ -99,8 +99,10 @@ jobs:
           )"
           pip install "$req"
       - run: pip install -e ".[dev,test]"
-      # T6 adds a "views schema is current" step here
-      # (`wlxo schemas export docs/schemas && git diff --exit-code docs/schemas`).
+      - name: The views' schema is the one the models export
+        # `docs/schemas/views.json` is the contract wl.works and the console read; a model changed
+        # without its export fails here, as `tests/test_views.py` fails it in the suite.
+        run: wlxo schemas export docs/schemas && git diff --exit-code docs/schemas
       - run: pytest -q
         env:
           WLXO_REQUIRE_XCON: "1"

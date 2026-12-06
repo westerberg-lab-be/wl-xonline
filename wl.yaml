@@ -71,7 +71,25 @@ requires:
       A task marks its blocks online, offline or both in the declaration
       beside its own code there. Unpinned: the library is read as pulled.
 
+publishes:
+  - name: live-views
+    kind: json-schema
+    stability: provisional
+    what: >-
+      What the live-analysis PC serves, read-only, behind a bearer token: GET
+      /views (docs/schemas/views.json, VIEWS_SCHEMA 1, with its byte bounds as
+      x-max-bytes), each figure's PNG at /views/<task>/<block>/<figure>.png,
+      and GET /health in the lab-host protocol's Part 1 shape (a lab host of
+      wl.works' kind `live`, its Appendix D). Read by wl.works (its Plan 10,
+      stage 10d) and the rig's console (wl-xcon's live pane). Samples are in
+      docs/fixtures/views/ and docs/fixtures/health/.
+
 consumes:
+  - name: health-response
+    why: >-
+      The live PC answers GET /health in the lab-host protocol's Part 1 shape,
+      which wl-preproc wrote and wl.works accepted, so wl.works polls it as it
+      polls every lab host (wl.works' answer to W4, 2026-12-06).
   - name: trial-stream
     why: >-
       Each trial's record line, as the rig writes it, published by wl-xcon on

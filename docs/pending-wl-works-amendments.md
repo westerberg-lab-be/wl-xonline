@@ -13,16 +13,35 @@ and "Part 2"), `src/db/schema/lab-hosts.ts`, `src/features/lab-hosts/` and `docs
 
 **What wl-xonline is.** A live-analysis PC beside the rig. It reads each trial's record line as the rig publishes it,
 runs the task's declared live blocks with wl-xeval's code, and serves the results read-only over HTTP, on
-`GET /views` and the figures under it. It sends nothing to the rig and raises no alert. Its schema is
-`docs/schemas/views.json` and sample views are `docs/fixtures/views/`, both written by the plan's T6; until then the
-shape is the plan's ("The views"). Every route needs `Authorization: Bearer <token>`, read from a token file on the
-live PC (the PI's ruling of 2026-12-06: the trial stream and the views each require a key).
+`GET /health`, `GET /views` and the figures under it. It sends nothing to the rig and raises no alert. Its schema is
+`docs/schemas/views.json`, its sample views `docs/fixtures/views/` and its sample `/health` answers
+`docs/fixtures/health/`, written by the plan's T6. Every route needs `Authorization: Bearer <token>`, read from a token
+file on the live PC (the PI's ruling of 2026-12-06: the trial stream and the views each require a key).
+
+**All four answered (2026-12-06).** wl.works answered W1 to W4 in its spec
+`docs/superpowers/specs/2026-12-06-wl-xonline-live-views-design.md` (written at `903090af`; its record, with the
+protocol's Appendix D, at `7c3386cb`), approved by the PI ("Approved as written") and placed by him as Plan 10's stage
+10d, right after 18c. Its section 10 asked three things more of wl-xonline, (a) to (c), answered under W1, W2 and W4
+below and recorded there as taken (`c1483607`). wl-xonline's T6 built its half. **10d's plan reads these at merged
+commits**: wl-xcon's trial stream first, then this build, then its `main`.
 
 ---
 
 ## W1. Pull the live views
 
-**Status:** drafted 2026-12-06, not yet sent
+**Status:** sent 2026-12-06; answered 2026-12-06, accepted as pulled while a member watches (wl.works' spec, section 6)
+
+**The answer.** wl.works pulls `GET /views` only while a member has the session's page (or the live PC's machine page)
+open and visible: the page asks every 10 s, and a 5-second hold in each wl.works process makes any number of watchers
+**at most one `GET /views` per 5 s per wl.works process**, with a 10 s timeout and a cap set from this file's bound. It
+validates each answer with a reader checked against a vendored copy of `views.json`, and shows a view only on the
+open visit whose `rig_session_name` equals `session.id` and whose animal's rig name equals `session.subject`.
+**wl.works stores nothing of a view.**
+
+**Asked of wl-xonline, (a): `session.id` is the rig's session id, unchanged.** Done: it is the envelope's `session`,
+which is wl-xcon's `session.spec.session_id` unchanged: for a real session the sync box's bare `YYYY-MM-DD_NN`, the
+same string as the rig's `/health` `session` reading; a demo's is `demo-...` with `demo` true. Nothing here rewrites
+it (`live.LiveRunner.snapshot`, `tests/test_end_to_end.py`).
 
 **What is asked.** Poll `GET http://<live PC>:<port>/views` with `Authorization: Bearer <token>`, as wl.works polls a
 lab host's `GET /health`. Show what it answers, live, on the page of the session while one is open (the same session
@@ -47,7 +66,19 @@ nothing live.
 
 ## W2. Figures under the same token
 
-**Status:** drafted 2026-12-06, not yet sent
+**Status:** sent 2026-12-06; answered 2026-12-06, accepted, fetched on request (wl.works' spec, section 6)
+
+**The answer.** wl.works fetches a figure only for an `href` that was in the view it last validated for that live PC,
+matching `/views/<task>/<block>/<figure>.png` with each part of a restricted character set, through its PNG path (PNG
+checked by its signature, 10 s timeout, capped from this file's bound), and holds it in memory by `(live PC, session,
+task, block, figure, trials_seen)`. It requests no other path. Nothing is stored.
+
+**Asked of wl-xonline, (b): byte bounds, stated in `views.json`.** Done: `x-max-bytes` at the schema's top bounds the
+answer to `GET /views` (`VIEWS_MAX_BYTES`, 131,072 bytes, 128 KiB), and on `FigureRef` each figure's PNG
+(`FIGURE_MAX_BYTES`, 524,288 bytes, 512 KiB). Both are engineering defaults sized from the shapes `tools/measure_live.py`
+measured (`docs/measurements/dev-machine/`), with headroom; `wl_xonline/views.py` says which. The live PC refuses an
+answer over its bound whole with a JSON `500` naming it, never cutting it. The wl-xeval models a view embeds keep their
+own schemas, whose `x-max-bytes` are their files' in wl-xeval's report tree, not a live answer's.
 
 **What is asked.** Fetch each figure at its `FigureRef.href` (`/views/<task>/<block>/<figure>.png`) on the same base
 URL and with the same bearer token, and show it with its `title` and `alt`.
@@ -61,7 +92,11 @@ figures are for wl.works. They are PNG, rendered on request by wl-xeval's own co
 
 ## W3. A live view is labeled live
 
-**Status:** drafted 2026-12-06, not yet sent
+**Status:** sent 2026-12-06; answered 2026-12-06, accepted (wl.works' spec, section 4)
+
+**The answer.** The section always opens with the banner *"Live view, not the session's report"*, which cannot be
+hidden; the labels are shown word for word (the view's, then each task's, then each block's `inputs`); and the section
+goes once the visit is marked back, leaving one line pointing to the analysis.
 
 **What is asked.** Label what it shows from `/views` as a live view of a session under way, with the labels the view
 carries (`rig_scored`, `late_join`, `dropped`, `restarted`, `demo` and the rest, each a plain sentence to be shown as
@@ -78,7 +113,22 @@ place of, the report would let a reader take it for the finished analysis.
 
 ## W4. Where the live PC's address and token live (a question)
 
-**Status:** drafted 2026-12-06, not yet sent
+**Status:** sent 2026-12-06; answered 2026-12-06: a lab host of its own, of a new kind `live` (wl.works' spec, section 2;
+the protocol's Appendix D)
+
+**The answer.** The live PC is a `lab_host` of a new kind, **`live`**, listed by an admin like any machine (its name,
+base URL in the allowlist, its token sealed), its `/health` polled every 60 s. It attaches nothing (only a `rig`
+does) and is paired with no rig: a view is tied to a session only by the `session.id` and `session.subject` it names.
+wl.works asked for **`GET /health`** in the protocol's Part 1 shape, and wl-xonline's T6 serves it
+(`wl_xonline/httpd.py`, samples in `docs/fixtures/health/`): readings all plain strings, `session` (the session it
+is receiving, the rig's id unchanged; absent when it receives none), `subject` (that session's), and `demo` (`"true"`
+when the stream says so, else `"false"`); `verdict` `ok` while it receives a session and can serve its views,
+`degraded` otherwise, the reason the featured reading (`receiving`: no line yet, or none for longer than `wlxo run
+--quiet-after`; `views`: over their bound); `actions` empty. "Receiving" is a line within `--quiet-after` seconds
+(300 by default, a choice, unmeasured) on the live PC's own clock, so *Live now* goes when the rig's stream goes quiet.
+
+**Asked of wl-xonline, (c): a demo's subject is `REFERENCE`.** Confirmed: wl-xcon runs a demo only under the subject
+`REFERENCE`, and `session.subject` is the subject the record's own line names (`docs/fixtures/views/popout-demo.json`).
 
 **What is asked.** Where do the live PC's address and token live in wl.works' rig configuration? Two readings of what
 exists today, for wl.works to choose between or replace:
@@ -97,4 +147,4 @@ rig from the rig's own `session` reading.
 shows the choice is a schema one. The live PC is not a rig and holds nothing of the rig's, but it is read for a rig's
 session.
 
-**Until it arrives:** W1 and W2 wait on this answer.
+**Until it arrives:** W1 and W2 waited on this answer, which has arrived.

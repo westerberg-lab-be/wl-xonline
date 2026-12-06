@@ -28,6 +28,17 @@ and a late join, a restart, lines lost or unreadable, where they apply.
 
 **A line the table cannot be built from** (`lines.Unreadable`, a key read here missing) is counted
 unreadable on the tracker, its key named, and left out; the next line is read.
+
+**What it keeps is bounded** (the controller's carry to Task 6). It keeps the state of the
+`sessions` sessions seen most recently, as the tracker does, and forgets the oldest beyond them,
+never the current one; a forgotten session seen again starts again from its next line. The figures
+a block drew are kept for the current session alone, each task's as last drawn, and let go when
+another session's line arrives. Within a session, what grows is one row a trial: the live blocks
+are recomputed on every row seen (Call 4).
+
+**A figure is looked up, not rendered, here** (`figure`): the HTTP threads render it on request
+(`httpd.py`), keyed by the session, the task, the block, the figure and how many of the task's
+lines its block had seen when it drew it, so a figure is rendered again only when it changed.
 """
 
 from __future__ import annotations
@@ -46,8 +57,8 @@ from wl_xeval.session import task_name
 from wl_xonline import labels, lines
 from wl_xonline.labels import Label
 from wl_xonline.lines import Unreadable
-from wl_xonline.tracker import Accepted, Tracker
-from wl_xonline.views import FigureRef, LiveBlock, SessionInfo, TaskView
+from wl_xonline.tracker import SESSIONS, Accepted, Tracker, check_sessions
+from wl_xonline.views import FigureRef, LiveBlock, SessionInfo, TaskView, pane_hint
 
 __all__ = ["LIVE", "LiveRunner", "Unreadable"]
 
@@ -69,7 +80,9 @@ class _Task:
     seen: int = 0
     since: int = 0
     blocks: list[LiveBlock] = dataclasses.field(default_factory=list)
-    figures: dict[str, tuple[Figure, ...]] = dataclasses.field(default_factory=dict)
+    #: The lines seen when its blocks last drew, and their figures by block name, replaced as one
+    #: pair so a reader on another thread never reads one without the other.
+    drawn: tuple[int, dict[str, tuple[Figure, ...]]] = (0, {})
 
 
 @dataclasses.dataclass
@@ -85,25 +98,44 @@ class LiveRunner:
     `xtasks_root` is the wl-xtasks checkout holding the declarations; `every_trials`, how many new
     lines of a task between runs of its blocks; `tracker`, the `Tracker` that accepted the lines,
     whose labels each block carries; `registry`, the blocks by name (wl-xeval's `BLOCKS` when
-    None)."""
+    None); `sessions`, how many sessions' state it keeps, the most recent."""
 
     def __init__(self, xtasks_root: Path, *, every_trials: int, tracker: Tracker,
-                 registry: Mapping[str, type[Block]] | None = None) -> None:
+                 registry: Mapping[str, type[Block]] | None = None, sessions: int = SESSIONS) -> None:
         if isinstance(every_trials, bool) or not isinstance(every_trials, int) or every_trials < 1:
             raise ValueError(f"every_trials is a whole number, 1 or more, not {every_trials!r}")
         self._root = Path(xtasks_root)
         self._every = every_trials
         self._tracker = tracker
         self._registry = BLOCKS if registry is None else registry
+        self._keep = check_sessions(sessions)
+        #: Each session's state, the most recently seen last.
         self._sessions: dict[str, _Session] = {}
         self._current: str | None = None
+
+    def _session(self, session_id: str) -> _Session:
+        """`session_id`'s state, made when there is none and moved to the most recent; on a change
+        of session, the others' figures let go and the oldest sessions beyond those kept forgotten.
+        The current session's state never leaves the map, and a new one enters it before it is
+        made current, so `figure`, on another thread, always finds the session it names."""
+        if session_id == self._current:
+            return self._sessions[session_id]
+        session = self._sessions.pop(session_id, None)
+        session = self._sessions[session_id] = _Session() if session is None else session
+        self._current = session_id
+        for other, held in list(self._sessions.items()):
+            if other != session_id:
+                for task in held.tasks.values():
+                    task.drawn = (task.drawn[0], {})
+        for old in list(self._sessions)[:max(0, len(self._sessions) - self._keep)]:
+            del self._sessions[old]
+        return session
 
     def add(self, accepted: Accepted) -> None:
         """One line the tracker accepted: kept as its task's row, and the task's live blocks run
         again when it is the `every_trials`-th since they last ran."""
         envelope, line = accepted.frame.envelope, accepted.line
-        session = self._sessions.setdefault(envelope.session, _Session())
-        self._current = envelope.session
+        session = self._session(envelope.session)
         if envelope.demo:
             session.demo = True
         if session.subject is None and isinstance(line.get("subject"), str):
@@ -175,8 +207,26 @@ class LiveRunner:
             figures[block.name] = drawn
             refs = [FigureRef(name=figure.name, title=figure.title, alt=figure.alt,
                               href=f"/views/{task.name}/{block.name}/{figure.name}.png") for figure in entry.figures]
-            blocks.append(LiveBlock(entry=entry, numbers=numbers, inputs=inputs, figures=refs))
-        task.blocks, task.figures = blocks, figures
+            blocks.append(LiveBlock(entry=entry, numbers=numbers, inputs=inputs, figures=refs,
+                                    pane=pane_hint(block.name, numbers)))
+        task.blocks, task.drawn = blocks, (task.seen, figures)
+
+    def figure(self, task: str, block: str, name: str) -> tuple[tuple, Figure] | None:
+        """The figure `name` that block `block` of task `task` of the current session last drew,
+        with its key, `(session, task, block, name, lines seen when drawn)`; None when it holds
+        none by those names. Read on the HTTP threads, it reads each piece the analysis thread
+        replaces whole, once."""
+        session_id = self._current
+        session = None if session_id is None else self._sessions.get(session_id)
+        if session is None:
+            return None
+        for held in list(session.tasks.values()):
+            if held.name == task:
+                seen, figures = held.drawn
+                for figure in figures.get(block, ()):
+                    if figure.name == name:
+                        return (session_id, task, block, name, seen), figure
+        return None
 
     def snapshot(self) -> tuple[SessionInfo | None, list[TaskView]]:
         """The session of the last line added, and each of its tasks, in the order first seen;

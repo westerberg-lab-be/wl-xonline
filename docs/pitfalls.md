@@ -45,3 +45,12 @@ A package's stage is what `wl-orchestrator/registry/` says. A neighbor's README 
 been wrong about what it holds (wl-xcon's CLAUDE.md: the event codec was found frozen in
 wl-preproc after a manifest said nothing was allocated). Read the neighbor's source before
 specifying against it.
+
+## P6. A figure's PNG is its first rendering
+
+wl-xeval's `render_png` says one figure renders to the same bytes each time; that holds for a fresh
+figure's first rendering, not for a second rendering of the same figure object, which differed by
+pixels here once its constrained layout had run (found 2026-12-06 by `tests/test_end_to_end.py`, on
+wl-xeval `ea73276b`; XO-008). So `httpd.py` renders each figure once for its key and serves those
+bytes, and a test comparing bytes renders a figure rebuilt for that alone, never one already drawn
+(by `polish_problems` or a first render).
