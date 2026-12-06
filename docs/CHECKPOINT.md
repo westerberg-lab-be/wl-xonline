@@ -29,10 +29,13 @@ imports and holds only `__version__ = "0.0.1"`. Created public under westerberg-
 
 ## What is next
 
-T1 (the asks of wl-xeval and wl.works, documents only), then T2 and T3 on wl-xcon's `trial-stream` branch, and
-T4 onward here on `build-1`. `main` moves only on the PI's merge, by name, after the whole-build
-review and clean CI.
+**T1 is written (2026-12-06, branch `build-1`): the asks, as documents.**
+`docs/pending-wl-xeval-amendments.md` (XE1 to XE6), `docs/pending-wl-works-amendments.md` (W1 to W4) and
+`docs/pending-wl-xcon-amendments.md` (N1, N2), each marked drafted, not yet sent; the controller relays them.
+`tests/test_docs.py` holds their shape, and `docs/backlog.md` (XO-002 to XO-005) holds what each waits on.
+Next: T2 and T3 on wl-xcon's `trial-stream` branch, and T4 here. T5 waits on XE1 to XE6 being built on wl-xeval.
+`main` moves only on the PI's merge, by name, after the whole-build review and clean CI.
 
 ## Open with the PI
 
-Nothing from T0. The plan's "STOP points for the PI" section lists where the build stops for him.
+Nothing from T0 or T1. W4 (where the live PC's address and token live) is wl.works' to answer. The plan's "STOP points for the PI" section lists where the build stops for him.
