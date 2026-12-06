@@ -1,0 +1,181 @@
+"""The skeleton holds: the package imports, the license is the lab's, no retired navy is written
+anywhere, the manifest names this package as the registry knows it, and the mutation tools are
+wl-xcon's own, changed only in the constants that name the package."""
+
+from __future__ import annotations
+
+import ast
+import configparser
+import difflib
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+#: The navies retired by the lab's style (wl-style's BRAND.md §2), in each spelling they were
+#: written in. Matched case-insensitively.
+RETIRED_NAVIES = ("#050c19", "#0d1b33", "rgb(5, 12, 25)", "rgb(13, 27, 51)")
+
+#: The folders whose text is checked. `.venv` and the neighboring checkouts are not ours.
+CHECKED = ("wl_xonline", "tests", "docs", "tools")
+
+#: Files that name the retired values only to forbid them: this test, and the plan, whose Global
+#: Constraints spell them out. Each by its path, so a new file is never exempt.
+_FORBIDDERS = {
+    Path(__file__).resolve(),
+    (ROOT / "docs" / "superpowers" / "plans" / "2026-12-06-wl-xonline.md").resolve(),
+}
+
+#: Each file copied from wl-xcon's `tools/`, and the top-level names whose assignments are the
+#: only lines allowed to differ from wl-xcon's at the commit its provenance lines name. The
+#: plugin is copied unchanged: `tools/mutate.py` loads it by its wl-xcon name.
+COPIED = {
+    "tools/mutate.py": {"PACKAGE_DIR", "MAP_DIRS"},
+    "tools/mutation_gate.py": {"PACKAGE", "RETURNS", "EXEMPT"},
+    "tools/suite_progress/wlx_suite_progress.py": set(),
+    "tools/suite_progress/coverage.ini": {"source"},
+}
+
+#: Every line of a copy's provenance block starts with this; nothing else in a copy may.
+PROVENANCE = "# [wl-xonline] "
+COMMIT = re.compile(r"\b[0-9a-f]{40}\b")
+
+
+def _text_files():
+    for folder in CHECKED:
+        for path in sorted((ROOT / folder).rglob("*")):
+            if path.is_file() and "__pycache__" not in path.parts and path.resolve() not in _FORBIDDERS:
+                try:
+                    yield path, path.read_text(encoding="utf-8")
+                except UnicodeDecodeError:
+                    continue
+
+
+def test_the_package_imports():
+    import wl_xonline
+
+    assert wl_xonline.__version__ == "0.0.1"
+
+
+def test_the_license_is_wl_xcons(xcon_root):
+    """The same Apache-2.0 text as wl-xcon's, wl-xtasks' and wl-xeval's, byte for byte."""
+    assert (ROOT / "LICENSE").read_bytes() == (xcon_root / "LICENSE").read_bytes()
+
+
+def test_no_retired_navy_and_no_color_words():
+    """`#050C19` and `#0D1B33` are retired, and the word "navy" is `#000080` to every library that
+    reads it: the lab's navy is written `#030711`, by hex, always."""
+    found = [
+        (str(path.relative_to(ROOT)), value)
+        for path, text in _text_files()
+        for value in RETIRED_NAVIES
+        if value in text.lower()
+    ]
+    assert found == [], f"retired navies written: {found}"
+
+    words = []
+    for path in sorted((ROOT / "wl_xonline").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if node.value.strip().lower() == "navy":
+                    words.append((str(path.relative_to(ROOT)), node.lineno))
+    assert words == [], f'"navy" passed as a color (it is #000080; write #030711): {words}'
+
+
+def test_the_manifest_names_this_package():
+    import yaml
+
+    manifest = yaml.safe_load((ROOT / "wl.yaml").read_text(encoding="utf-8"))
+    assert manifest["slug"] == "wl-xonline"
+    assert manifest["lifecycle"] == "scaffolded"
+    assert manifest["visibility"] == "public"
+    assert manifest["class"] == "application"
+
+
+def _provenance(rel: str, lines: list[str]) -> tuple[str, list[str]]:
+    """The commit the copy's provenance block names, and the copy without that block. The block
+    is one run of lines, names the file it was copied from, and names exactly one commit."""
+    marked = [n for n, line in enumerate(lines) if line.startswith(PROVENANCE)]
+    assert marked, f"{rel}: no provenance lines (each starts {PROVENANCE!r})"
+    assert marked == list(range(marked[0], marked[-1] + 1)), (
+        f"{rel}: the provenance lines are not one block: lines {[n + 1 for n in marked]}"
+    )
+    block = " ".join(lines[n][len(PROVENANCE) :].strip() for n in marked)
+    assert f"wl-xcon's `{rel}`" in block, f"{rel}: the provenance does not name wl-xcon's `{rel}`"
+    commits = set(COMMIT.findall(block))
+    assert len(commits) == 1, f"{rel}: the provenance names {len(commits)} commits, not one"
+    return commits.pop(), [line for n, line in enumerate(lines) if n not in set(marked)]
+
+
+def _spans(rel: str, text: str, names: set[str]) -> tuple[set[int], set[str]]:
+    """The 0-based line numbers of the allowed assignments in `text`, and the names found."""
+    lines, found = set(), set()
+    if rel.endswith(".py"):
+        for node in ast.parse(text, filename=rel).body:
+            targets = (
+                node.targets if isinstance(node, ast.Assign)
+                else [node.target] if isinstance(node, ast.AnnAssign)
+                else []
+            )
+            for target in targets:
+                if isinstance(target, ast.Name) and target.id in names:
+                    found.add(target.id)
+                    lines.update(range(node.lineno - 1, node.end_lineno))
+    else:
+        for n, line in enumerate(text.splitlines()):
+            key = line.partition("=")[0].strip()
+            if "=" in line and not line.lstrip().startswith(("#", ";")) and key in names:
+                found.add(key)
+                lines.add(n)
+    return lines, found
+
+
+def test_the_mutation_tools_differ_from_wl_xcons_only_in_their_constants(xcon_root):
+    """Each copy, with its provenance lines set aside, is wl-xcon's file at the commit they name,
+    except the assignments that name the package. An edit made here that is not one of those
+    constants shows as a line outside them."""
+    stray = []
+    for rel, names in COPIED.items():
+        lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+        commit, copy = _provenance(rel, lines)
+        shown = subprocess.run(
+            ["git", "-C", str(xcon_root), "show", f"{commit}:{rel}"],
+            capture_output=True, text=True,
+        )
+        assert shown.returncode == 0, (
+            f"{rel}: wl-xcon's checkout at {xcon_root} cannot show {commit}:{rel} "
+            f"(a shallow clone? CI checks wl-xcon out with its history): {shown.stderr.strip()}"
+        )
+        original = shown.stdout.splitlines()
+        copy_allowed, copy_names = _spans(rel, "\n".join(copy) + "\n", names)
+        original_allowed, original_names = _spans(rel, shown.stdout, names)
+        assert copy_names == names and original_names == names, (
+            f"{rel}: the allowed assignments {sorted(names)} are not all in both files "
+            f"(copy {sorted(copy_names)}, wl-xcon {sorted(original_names)})"
+        )
+        matcher = difflib.SequenceMatcher(None, original, copy, autojunk=False)
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag == "equal":
+                continue
+            stray += [(rel, "wl-xcon", n + 1, original[n]) for n in range(i1, i2) if n not in original_allowed]
+            stray += [(rel, "copy", n + 1, copy[n]) for n in range(j1, j2) if n not in copy_allowed]
+    assert stray == [], f"lines that differ outside the package's constants: {stray}"
+
+
+def test_the_copied_constants_name_this_package():
+    """What the diff above allows to differ, it allows only so these can say `wl_xonline`."""
+    values = {}
+    for rel in ("tools/mutate.py", "tools/mutation_gate.py"):
+        for node in ast.parse((ROOT / rel).read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                if node.targets[0].id in {"PACKAGE_DIR", "PACKAGE", "MAP_DIRS"}:
+                    values[node.targets[0].id] = ast.literal_eval(node.value)
+    assert values == {
+        "PACKAGE_DIR": "wl_xonline",
+        "MAP_DIRS": ("wl_xonline", "tests"),
+        "PACKAGE": "wl_xonline",
+    }
+    coverage = configparser.ConfigParser(interpolation=None)
+    coverage.read(ROOT / "tools" / "suite_progress" / "coverage.ini", encoding="utf-8")
+    assert coverage["run"]["source"] == "wl_xonline"

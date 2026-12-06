@@ -1,0 +1,226 @@
+name: ci
+
+# Modeled on wl-xeval's `.github/workflows/ci.yml` (its first commit, 7542014, 2026-12-06), itself
+# modeled on wl-xcon's; their comments record how each step below was found to be needed.
+#
+# **Three neighboring checkouts, inside the workspace.** wl-xonline reads the trial stream
+# wl-xcon's rig publishes and runs its tests on wl-xcon's simulated sessions; it reads a task's
+# analysis declaration from wl-xtasks; and wl-xeval's readers, which it runs, import wl-preproc's.
+# `actions/checkout` resolves `path` against $GITHUB_WORKSPACE and refuses anything escaping it,
+# so each goes into `<repo>/<name>`, where `tests/conftest.py` looks after `../<name>`. All three
+# are public, so the default `GITHUB_TOKEN` reads them with no `token:`.
+#
+# **wl-xcon and wl-xtasks at `main`; wl-preproc at `main` too.** The plan asks for wl-preproc "at
+# wl-xcon's pin", and wl-xcon pins none: its own CI checks out wl-preproc's default branch, `main`
+# (its `.github/workflows/ci.yml` at 7b70ab8e, read 2026-12-06). This follows it, so wl-xcon's
+# simulated sessions run here against the wl-preproc they are tested with there.
+#
+# **wl-sync too.** wl-preproc's readers import `wl_sync` at module level, and these jobs install
+# none of wl-preproc's own dependencies (its pipeline stack). So wl-sync alone is installed, at the
+# commit wl-preproc's own `pyproject.toml` pins, read at run time so the pin follows theirs.
+#
+# **No skips.** `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS` and `WLXO_REQUIRE_PREPROC` turn a
+# missing checkout from a skip into a failure: a contract test that is allowed to not run is not
+# a contract test.
+
+on:
+  push:
+  pull_request:
+  schedule:
+    # The full mutation sweep, nightly. The per-push gate selects on changed files and does not
+    # escalate on a shared file (tools/mutation_gate.py's GLOBAL), and cannot see a test deleted
+    # from one file that was the only cover of a function in another; this is what catches those.
+    - cron: "53 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check out wl-xcon's main, with its history, inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xcon
+          ref: main
+          path: wl-xcon
+          # The whole history: `tests/test_skeleton.py` reads the commit the mutation tools'
+          # provenance lines name, which a depth-1 clone of a later `main` does not hold.
+          fetch-depth: 0
+      - name: Check out wl-xtasks's main inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xtasks
+          ref: main
+          path: wl-xtasks
+      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-preproc
+          ref: main
+          path: wl-preproc
+      - name: Install wl-sync at wl-preproc's own pin
+        # No pin found fails the step: an unpinned wl-sync would be a moving contract.
+        run: |
+          req="$(python - <<'PY'
+          import re, sys, tomllib
+          with open("wl-preproc/pyproject.toml", "rb") as f:
+              project = tomllib.load(f)["project"]
+          deps = list(project.get("dependencies", []))
+          for extra in project.get("optional-dependencies", {}).values():
+              deps += extra
+          for dep in deps:
+              if re.fullmatch(r"wl-sync\s*@\s*git\+\S+@[0-9a-f]{40}", dep.strip()):
+                  print(dep.strip())
+                  break
+          else:
+              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+          PY
+          )"
+          pip install "$req"
+      - run: pip install -e ".[dev,test]"
+      # T6 adds a "views schema is current" step here
+      # (`wlxo schemas export docs/schemas && git diff --exit-code docs/schemas`).
+      - run: pytest -q
+        env:
+          WLXO_REQUIRE_XCON: "1"
+          WLXO_REQUIRE_XTASKS: "1"
+          WLXO_REQUIRE_PREPROC: "1"
+
+  mutation:
+    # A green suite proves the tests pass; this proves they can fail. Every function of each
+    # module this push changed (or whose own test file it changed) is neutered in turn, and the
+    # job fails if any survives. The gate refuses to run at all while a module in `wl_xonline/`
+    # is in neither RETURNS nor EXEMPT. Read its output, not its exit code.
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The gate diffs against the previous commit or the PR base.
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check out wl-xcon's main, with its history, inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xcon
+          ref: main
+          path: wl-xcon
+          # The whole history: `tests/test_skeleton.py` reads the commit the mutation tools'
+          # provenance lines name, which a depth-1 clone of a later `main` does not hold.
+          fetch-depth: 0
+      - name: Check out wl-xtasks's main inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xtasks
+          ref: main
+          path: wl-xtasks
+      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-preproc
+          ref: main
+          path: wl-preproc
+      - name: Install wl-sync at wl-preproc's own pin
+        # No pin found fails the step: an unpinned wl-sync would be a moving contract.
+        run: |
+          req="$(python - <<'PY'
+          import re, sys, tomllib
+          with open("wl-preproc/pyproject.toml", "rb") as f:
+              project = tomllib.load(f)["project"]
+          deps = list(project.get("dependencies", []))
+          for extra in project.get("optional-dependencies", {}).values():
+              deps += extra
+          for dep in deps:
+              if re.fullmatch(r"wl-sync\s*@\s*git\+\S+@[0-9a-f]{40}", dep.strip()):
+                  print(dep.strip())
+                  break
+          else:
+              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+          PY
+          )"
+          pip install "$req"
+      - run: pip install -e ".[dev,test]"
+      - name: Mutation gate (changed modules only)
+        env:
+          WLXO_REQUIRE_XCON: "1"
+          WLXO_REQUIRE_XTASKS: "1"
+          WLXO_REQUIRE_PREPROC: "1"
+        # A new branch's first push carries an all-zero `before`, and a force-push one no longer in
+        # history; the gate will not guess, so it is handed `origin/main` instead.
+        run: |
+          if [ -n "${{ github.base_ref }}" ]; then
+            base="origin/${{ github.base_ref }}"
+          else
+            base="${{ github.event.before }}"
+            if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+              base="origin/main"
+            fi
+          fi
+          python tools/mutation_gate.py --changed-only --base "$base"
+
+  mutation-full:
+    # Every module in RETURNS, nightly and on demand. One job while the package is small; shard it
+    # (`--shard K/N`, as wl-xcon's nightly does) when a sweep nears GitHub's six-hour job limit.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check out wl-xcon's main, with its history, inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xcon
+          ref: main
+          path: wl-xcon
+          # The whole history: `tests/test_skeleton.py` reads the commit the mutation tools'
+          # provenance lines name, which a depth-1 clone of a later `main` does not hold.
+          fetch-depth: 0
+      - name: Check out wl-xtasks's main inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xtasks
+          ref: main
+          path: wl-xtasks
+      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-preproc
+          ref: main
+          path: wl-preproc
+      - name: Install wl-sync at wl-preproc's own pin
+        # No pin found fails the step: an unpinned wl-sync would be a moving contract.
+        run: |
+          req="$(python - <<'PY'
+          import re, sys, tomllib
+          with open("wl-preproc/pyproject.toml", "rb") as f:
+              project = tomllib.load(f)["project"]
+          deps = list(project.get("dependencies", []))
+          for extra in project.get("optional-dependencies", {}).values():
+              deps += extra
+          for dep in deps:
+              if re.fullmatch(r"wl-sync\s*@\s*git\+\S+@[0-9a-f]{40}", dep.strip()):
+                  print(dep.strip())
+                  break
+          else:
+              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+          PY
+          )"
+          pip install "$req"
+      - run: pip install -e ".[dev,test]"
+      - name: Mutation gate (every module)
+        env:
+          WLXO_REQUIRE_XCON: "1"
+          WLXO_REQUIRE_XTASKS: "1"
+          WLXO_REQUIRE_PREPROC: "1"
+        run: python tools/mutation_gate.py --all

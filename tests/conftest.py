@@ -1,0 +1,92 @@
+"""Find the three neighboring checkouts the tests read, and put wl-xcon and wl-preproc on the path.
+
+wl-xonline reads the trial stream wl-xcon's rig publishes, and runs its tests on wl-xcon's own
+simulated sessions; it reads each task's analysis declaration from wl-xtasks; and wl-xeval's
+readers, which it runs, import wl-preproc's. None of the three is installed: each is a checkout,
+found
+
+1. beside this repository (`../wl-xcon`), the natural layout on a laptop;
+2. inside it (`./wl-xcon`), where CI checks it out -- `actions/checkout` resolves its `path`
+   against `$GITHUB_WORKSPACE` and refuses anything that escapes it, so `path: ../wl-xcon` fails
+   the step (wl-xcon's `tests/conftest.py` records how that was found);
+3. or at the path named by `WLXO_XCON`, `WLXO_XTASKS` or `WLXO_PREPROC`, which wins when set.
+
+wl-xcon and wl-preproc go on `sys.path`, as wl-xeval's tests put wl-preproc there: their modules
+are imported from the checkout, and `pip install -e` of either would pull its whole stack.
+
+**A missing checkout skips the tests that need it, locally. Under `WLXO_REQUIRE_XCON=1`,
+`WLXO_REQUIRE_XTASKS=1` or `WLXO_REQUIRE_PREPROC=1` it fails them instead**, as CI sets all three:
+a contract test that is allowed to not run is not a contract test.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+#: Each neighbor: (the variable naming its path, the variable that makes its absence a failure,
+#: a file whose presence says this is the right checkout).
+_NEIGHBORS = {
+    "wl-xcon": ("WLXO_XCON", "WLXO_REQUIRE_XCON", Path("wl_xcon") / "__init__.py"),
+    "wl-xtasks": ("WLXO_XTASKS", "WLXO_REQUIRE_XTASKS", Path("tasks")),
+    "wl-preproc": ("WLXO_PREPROC", "WLXO_REQUIRE_PREPROC", Path("wl_preproc") / "__init__.py"),
+}
+
+#: The neighbors whose modules the tests import from the checkout.
+_ON_THE_PATH = ("wl-xcon", "wl-preproc")
+
+
+def find_checkout(name: str) -> Path | None:
+    """The first candidate for `name` holding its marker file: the variable's path, beside this
+    repository, then inside it. None when no candidate does."""
+    variable, _, marker = _NEIGHBORS[name]
+    candidates = []
+    if os.environ.get(variable):
+        candidates.append(Path(os.environ[variable]).expanduser())
+    candidates += [ROOT.parent / name, ROOT / name]
+    return next((c.resolve() for c in candidates if (c / marker).exists()), None)
+
+
+for _name in _ON_THE_PATH:
+    _found = find_checkout(_name)
+    if _found is not None and str(_found) not in sys.path:
+        sys.path.insert(0, str(_found))
+
+
+def _required(name: str) -> Path:
+    """The checkout, or a skip -- a failure instead when its `WLXO_REQUIRE_*` variable is `1`."""
+    variable, require, marker = _NEIGHBORS[name]
+    found = find_checkout(name)
+    if found is not None:
+        return found
+    where = f"${variable}, {ROOT.parent / name} or {ROOT / name}"
+    if os.environ.get(require) == "1":
+        pytest.fail(
+            f"{require}=1 but no {name} checkout holding {marker} was found at {where}; "
+            f"a test that needs it would report a check nobody ran"
+        )
+    pytest.skip(f"no {name} checkout holding {marker} at {where}")
+
+
+@pytest.fixture(scope="session")
+def xcon_root() -> Path:
+    """The wl-xcon checkout, already on `sys.path`: the rig's trial stream and its simulated
+    sessions."""
+    return _required("wl-xcon")
+
+
+@pytest.fixture(scope="session")
+def xtasks_root() -> Path:
+    """The wl-xtasks checkout, whose `tasks/<task name>/` hold the analysis declarations."""
+    return _required("wl-xtasks")
+
+
+@pytest.fixture(scope="session")
+def preproc_root() -> Path:
+    """The wl-preproc checkout, already on `sys.path`: wl-xeval's readers import it."""
+    return _required("wl-preproc")

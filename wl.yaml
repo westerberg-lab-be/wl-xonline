@@ -1,0 +1,63 @@
+# wl-xonline, created 2026-12-06 on the PI's "Approve and create the repo". Each
+# task's live analyses during a session, on its own PC on the rig network:
+# beside wl-xeval (the same analyses, offline, after wl-preproc) and wl-xviz
+# (renditions for showing to others).
+schema: 1
+slug: wl-xonline
+class: application
+lifecycle: scaffolded
+visibility: public
+remote: https://github.com/westerberg-lab-be/wl-xonline.git
+
+summary: >-
+  Each wl-xtasks task's live analyses during a session. On its own PC on the
+  rig network it reads the trial stream the rig publishes, runs the blocks the
+  task's analysis declaration marks online with wl-xeval's own code, so live
+  and later numbers cannot quietly disagree, and shows the results read-only
+  on a pane of the rig's console and on wl.works. It only shows: it raises no
+  alerts, and it never stops, changes or steers a session. Behavior first;
+  neural blocks follow once a live neural source exists.
+
+status:
+  phase: >-
+    Scaffolded: the package imports and holds nothing else yet. This block is
+    kept short on purpose; where the build is lives in docs/CHECKPOINT.md.
+  next: >-
+    See docs/CHECKPOINT.md and docs/backlog.md; this file does not track them.
+  describes: HEAD
+
+# No `runs_on`.
+# not yet: the live-analysis PC has no machine class in wl-stack; procurement is the PI's (spec, Goal 3). Grep XO-001.
+builds_on: [dws, mws]
+
+third_party:
+  - name: python
+    constraint: ">=3.11"
+    why: >-
+      The floor wl-xeval and wl-xcon share; `tomllib`, which reads a task's
+      analysis declaration, entered the standard library in 3.11. CI runs
+      3.11 and 3.13.
+  - name: pyzmq
+    constraint: ">=26.4"
+    why: >-
+      The SUB end of wl-xcon's trial stream. The floor is wl-xcon's `console`
+      extra's, so one pyzmq serves both ends.
+
+requires:
+  - name: wl-xcon
+    for: its trial stream; its simulated sessions in tests
+    why: >-
+      The rig publishes each trial's record line on its trial stream, and its
+      simulated sessions are what every live block is tested on. Unpinned
+      while the stream is built (the plan's T2, T3); CI reads wl-xcon's main.
+  - name: wl-xtasks
+    for: each task's analysis declaration
+    why: >-
+      A task marks its blocks online, offline or both in the declaration
+      beside its own code there. Unpinned: the library is read as pulled.
+
+consumes:
+  - name: trial-stream
+    why: >-
+      Each trial's record line, as the rig writes it, published by wl-xcon on
+      a PUB socket of its own; the only input analyzed live in phase 1.

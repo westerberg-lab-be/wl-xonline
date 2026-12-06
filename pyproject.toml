@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wl-xonline"
+version = "0.0.1"
+description = "Each task's live analyses during a session: wl-xeval's blocks on the rig's trial stream, read-only"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    # The SUB end of wl-xcon's trial stream. The floor is wl-xcon's `console` extra's (its
+    # `pyproject.toml`: `Socket.recv_into` entered pyzmq in 26.4), so one pyzmq serves both ends.
+    "pyzmq>=26.4",
+    # wl-xeval joins in T5, when its blocks can be pinned at a commit.
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "coverage>=7.10"]
+# What the tests need in order to import wl-preproc's own readers from its checkout -- not what
+# this package needs: wl-preproc's readers read YAML at import, as for wl-xeval.
+# `tests/test_skeleton.py` reads `wl.yaml` with it too.
+test = ["pyyaml>=6"]
+
+[project.scripts]
+# `wl_xonline.cli` is written by T6; until then the command fails on import.
+wlxo = "wl_xonline.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wl_xonline*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
