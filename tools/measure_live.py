@@ -24,13 +24,19 @@ measured shapes" (wl.works' ask (b)). This script:
 It writes `docs/measurements/<host-label>/<date>-live-runner.md`. **That file is the only place a
 number about the live runner's cost may appear.**
 
+**`--gate`** times check 10 instead (`gate.check_live`, the plan's Task 7): the same simulated
+session, the same declaration placed as `popout_search`'s in a wl-xtasks tree of its own, and the
+wl-xcon checkout given (it needs the trial stream), one check timed with `time.perf_counter_ns`
+around the call. It writes `<date>-live-check.md` beside the runner's, the only place the check's
+time may appear. wl-xeval's rig-record reader imports wl-preproc: put its checkout on `PYTHONPATH`.
+
 **What this is not.** Not the live PC's measurement (the live PC is not bought; XO-001), and not a
 latency: the elapsed time the analysis thread spends in `add`, on the machine it ran on, under
 whatever else that machine was doing. The garbage collector runs as the process leaves it. It
 says nothing about when a line reaches the live PC, or how long a view takes to reach wl.works.
 
     python tools/measure_live.py --xcon ../wl-xcon --xtasks-library ../wl-xtasks --trials 1000 \\
-        --host-label dev-machine
+        --host-label dev-machine [--gate]
 """
 
 from __future__ import annotations
@@ -250,6 +256,56 @@ figure's PNG (wl-xeval's `render_png`, its own size and resolution):
     return path
 
 
+def measure_gate(lines_path: Path, xcon: Path) -> dict:
+    """One check 10 on the simulated session, timed."""
+    from wl_xonline.gate import check_live
+
+    folder = lines_path.parent.parent
+    with tempfile.TemporaryDirectory() as xtasks:
+        declaration = Path(xtasks) / "tasks" / "popout_search" / "analysis.toml"
+        declaration.parent.mkdir(parents=True)
+        declaration.write_text(DECLARATION.read_text(encoding="utf-8"), encoding="utf-8")
+        start = time.perf_counter_ns()
+        line = check_live("popout_search", xtasks_root=Path(xtasks), xcon_root=xcon, sessions=[folder])
+        spent = time.perf_counter_ns() - start
+    lines = len([line for line in lines_path.read_bytes().splitlines() if line.strip()])
+    return {"lines": lines, "spent_ns": spent, "line": str(line), "passed": line.passed}
+
+
+def write_gate(result: dict, *, label: str, trials: int, command: str, loads: tuple, out: Path) -> Path:
+    date = subprocess.run(["date", "+%F"], env=dict(os.environ, TZ="America/New_York"), capture_output=True,
+                          text=True, check=True).stdout.strip()
+    path = out / label / f"{date}-live-check.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"""# Check 10: what one check of a task's live blocks takes
+
+> **Not the gate's time bound, and not the live PC's.** The elapsed time one `gate.check_live` took, once, on the
+> machine below (a development Mac, not wl-xtasks' CI runner), under whatever else it was doing. The gate's time
+> bound is the gate plan's to set; this is one measurement for it.
+
+**Date:** {date}.
+**Command:** `{command}`.
+**Code:** `tools/measure_live.py` and `wl_xonline/gate.py` as committed with this document; wl-xeval {_xeval()}.
+**Machine:** {platform.platform()}, {platform.machine()}, {os.cpu_count()} CPUs.
+**Python:** {platform.python_version()} ({platform.python_implementation()}).
+**Load:** one-minute load average {loads[0]:.1f} before and {loads[1]:.1f} after (`os.getloadavg`), not controlled.
+
+## What was measured
+
+A simulated session of the pop-out search (wl-xtasks `tasks/popout_search.py`, its plain run of {trials} trials,
+seed 5; {result["lines"]} lines) on wl-xcon's simulators, run by `wlx run` headless and unpaced with the stream off;
+then one `check_live("popout_search", ...)` on it, with the pop-out's test declaration (`outcome_grid` online,
+`behavior_summary` both): the declaration loaded, the session replayed through the rig's framing and run, its rows
+and numbers held to wl-xeval's rig-record reader and blocks, and the session streamed over a real
+`ZmqTrialStream` on loopback and run again. Timed once with `time.perf_counter_ns` around the call.
+
+| lines | check (s) | its line |
+|---|---|---|
+| {result["lines"]} | {result["spent_ns"] / 1e9:.2f} | `{result["line"]}` |
+""", encoding="utf-8")
+    return path
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--xcon", type=Path, required=True, help="a wl-xcon checkout (its `wlx run`)")
@@ -258,12 +314,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--every-trials", type=int, default=1)
     parser.add_argument("--host-label", required=True, help="the measurement folder's name, e.g. dev-machine")
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "measurements")
+    parser.add_argument("--gate", action="store_true", help="time one check 10 instead (gate.check_live)")
     args = parser.parse_args(argv)
     before = os.getloadavg()[0]
     with tempfile.TemporaryDirectory() as folder:
         lines = simulate(args.xcon.resolve(), args.xtasks_library.resolve(), Path(folder), args.trials)
-        result = measure(lines, args.every_trials)
+        if args.gate:
+            result = measure_gate(lines, args.xcon.resolve())
+        else:
+            result = measure(lines, args.every_trials)
     after = os.getloadavg()[0]
+    if args.gate:
+        command = " ".join(["python", "tools/measure_live.py", "--xcon", str(args.xcon), "--xtasks-library",
+                            str(args.xtasks_library), "--trials", str(args.trials), "--host-label", args.host_label,
+                            "--gate"])
+        print(write_gate(result, label=args.host_label, trials=args.trials, command=command, loads=(before, after),
+                         out=args.out))
+        return 0 if result["passed"] else 1
     command = " ".join(["python", "tools/measure_live.py", "--xcon", str(args.xcon), "--xtasks-library",
                         str(args.xtasks_library), "--trials", str(args.trials), "--every-trials",
                         str(args.every_trials), "--host-label", args.host_label])

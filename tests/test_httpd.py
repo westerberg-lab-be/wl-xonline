@@ -226,7 +226,9 @@ def test_the_token_is_in_no_log_line(served, capfd):
     with socket.create_connection((server.host, server.port), timeout=10) as raw:
         # A request line of four words, the token among them: the stdlib's 400, quoting it.
         raw.sendall(f"GET /views {TOKEN} HTTP/1.1\r\n\r\n".encode())
-        answer = raw.recv(4096)
+        answer = b""
+        while chunk := raw.recv(4096):  # to the close: the head and the body may come apart
+            answer += chunk
     assert answer.startswith(b"HTTP/1.0 400") and b'{"error":"bad request"}' in answer
     written = log.getvalue() + "".join(capfd.readouterr())
     assert TOKEN not in written

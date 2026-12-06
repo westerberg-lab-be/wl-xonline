@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-06)
 
-**T0 to T6 of the plan are built, on `build-1` (unpushed: XO-007).** The design
+**T0 to T6 of the plan, and T7's wl-xonline part, are built, on `build-1` (unpushed: XO-007).** The design
 (`docs/superpowers/specs/2026-12-06-wl-xonline-design.md`, approved by the PI 2026-12-06) and the plan
 (`docs/superpowers/plans/2026-12-06-wl-xonline.md`) are executed subagent-driven, one builder a task and one review
 for the whole build.
@@ -38,16 +38,25 @@ for the whole build.
   - `tests/test_end_to_end.py`: `wlxo run` reads `wlx run --trial-stream` (no `--link`) end to end; it needs wl-xcon's
     trial stream, so it skips against wl-xcon `main` (XO-006).
 
+- **T7 (wl-xonline's part)**: `gate.py` (`check_live`, check 10 of the integration gate) and `wlxo check TASK
+    --xtasks DIR --xcon DIR --sessions DIR...`, one line, exit 0 or 1. It needs wl-xcon's trial stream (the rig's
+    `frames` and a real `ZmqTrialStream` on loopback), so against wl-xcon `main` it fails naming XO-006 and its tests
+    skip. `tools/measure_live.py --gate` timed one check (`docs/measurements/dev-machine/2026-12-06-live-check.md`).
+    Its tests use the test declaration (`tests/fixtures/declarations/popout_live.toml`), not a wl-xtasks one.
+
 **Running the suite here.** `../wl-xeval` is another builder's working checkout and moves; the suite must read
 wl-xeval at the pin. A clone at the pin, put first on `PYTHONPATH` and named by `WLXO_XEVAL`, does it (the editable
 install's finder comes after `PYTHONPATH`).
 
 ## What is next
 
-T7: check 10's runner (`gate.py`, `wlxo check`) and the pop-out's live blocks, with STOP S3 put to the PI. Then T8
+The rest of T7: STOP S3 (the pop-out's live blocks, asked of the PI in plain words), then his answer written into
+`tasks/popout_search/analysis.toml` on a wl-xtasks branch cut from the one holding wl-xeval's T13 declaration
+(`popout-analysis`, not made yet: wl-xeval's T13 is not built), `wlxe check`, `wlx describe --check`, and `wlxo check
+popout_search`. Combine S3 with wl-xeval's T13 STOP if both are due together. Then T8
 (the console's pane, wl-xcon `live-pane`, after S1) and T9. `main` moves only on the PI's merge, by name, after the
 whole-build review and clean CI.
 
 ## Open with the PI
 
-Nothing from T6. The plan's "STOP points for the PI" section lists where the build stops for him next (S3 in T7).
+S3 (T7) is due: which pop-out blocks run live, and what a cell of the outcome grid shows. Not yet asked.

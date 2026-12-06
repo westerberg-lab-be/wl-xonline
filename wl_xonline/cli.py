@@ -1,9 +1,16 @@
-"""`wlxo`: run the live PC, and export the views' schema (the plan's Task 6).
+"""`wlxo`: run the live PC, check a task's live blocks, and export the views' schema (the plan's
+Tasks 6 and 7).
 
     wlxo run --stream ENDPOINT --stream-key PATH --xtasks DIR --http HOST:PORT --token-file PATH
              [--queue N] [--rcvhwm N] [--every-trials N] [--refresh S] [--sessions N]
              [--quiet-after S]
+    wlxo check TASK --xtasks DIR --xcon DIR --sessions DIR...
     wlxo schemas export DIR
+
+**`wlxo check`** is check 10 of the integration gate (`gate.py`): the task's live blocks on the
+simulated session folders given, replayed through the rig's framing from the wl-xcon checkout
+given, streamed over loopback, and held to wl-xeval's numbers. It prints one line, `check 10 (live
+analysis): passed: ...` or `... failed: <why>`, and exits 0 on a pass and 1 on a fail.
 
 **`wlxo run`** reads the rig's trial stream as a listed reader (`--stream-key`, the reader's key
 file `wlx trial-stream-key reader` made on the rig; the PI's "Require a key", 2026-12-06), runs
@@ -29,7 +36,7 @@ each time it wakes from an empty queue.
 monotonic clock. While it does not, `GET /health` is `degraded`, saying so, and names no session,
 so wl.works' *Live now* goes when the rig's stream goes quiet (wl.works' spec, section 5).
 
-**Exit codes:** 0 on a stop; 2 for a usage error (argparse's); 1 when it cannot start: the
+**Exit codes** of `wlxo run`: 0 on a stop; 2 for a usage error (argparse's); 1 when it cannot start: the
 address cannot be bound, or the token, the stream's key or wl-xtasks cannot be read. A refusal is
 one sentence naming the file by its path and never its contents.
 """
@@ -44,7 +51,7 @@ import threading
 import time
 from pathlib import Path
 
-from wl_xonline import __version__, httpd, stream
+from wl_xonline import __version__, gate, httpd, stream
 from wl_xonline import views as _views
 from wl_xonline.live import REFRESH_S, LiveRunner
 from wl_xonline.stream import Frame
@@ -180,6 +187,20 @@ def _parser() -> argparse.ArgumentParser:
                      help="seconds without a line, on this PC's clock, after which it is not receiving: "
                      "GET /health is then degraded and names no session. "
                      f"{DEFAULTS['quiet_after']:g} {_UNMEASURED}")
+
+    check = commands.add_parser(
+        "check", help="check 10 of the integration gate: a task's live blocks on its simulated sessions",
+        description="Check 10 of the integration gate: the task's declaration marks at least one live block; "
+        "its live blocks run on each simulated session replayed through the rig's own framing and on one "
+        "streamed over loopback, none failing; and they equal wl-xeval's where the inputs are the same. One "
+        "line; exit 0 on a pass, 1 on a fail.")
+    check.add_argument("task", metavar="TASK", help="the task's declared name, as tasks/TASK/analysis.toml")
+    check.add_argument("--xtasks", required=True, type=Path, metavar="DIR",
+                       help="the wl-xtasks checkout holding tasks/TASK/analysis.toml")
+    check.add_argument("--xcon", required=True, type=Path, metavar="DIR",
+                       help="the wl-xcon checkout whose trial stream frames the lines")
+    check.add_argument("--sessions", required=True, nargs="+", type=Path, metavar="DIR",
+                       help="the simulated session folders, each the folder holding xcon/")
 
     schemas = commands.add_parser("schemas", help="the views' JSON Schema")
     schema_commands = schemas.add_subparsers(dest="schemas_command", required=True)
@@ -323,6 +344,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "schemas":
         print(_views.export_schema(args.directory))
         return 0
+    if args.command == "check":
+        line = gate.check_live(args.task, xtasks_root=args.xtasks.expanduser().resolve(),
+                               xcon_root=args.xcon.expanduser().resolve(), sessions=args.sessions)
+        print(line, flush=True)
+        return 0 if line.passed else 1
     return _run(args)
 
 
