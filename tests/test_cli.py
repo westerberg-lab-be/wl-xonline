@@ -108,6 +108,7 @@ def test_an_address_that_cannot_be_bound_exits_1_naming_it(setup, capsys):
 def test_a_usage_error_exits_2(setup, capsys):
     for changes in ({"http": "nowhere"}, {"http": "127.0.0.1:70000"}, {"queue": "0"}, {"rcvhwm": "-1"},
                     {"every_trials": "0"}, {"sessions": "0"}, {"quiet_after": "0"}, {"quiet_after": "inf"},
+                    {"refresh": "0"}, {"refresh": "-1"}, {"refresh": "nan"},
                     {"token_file": None}, {"stream_key": None}):
         with pytest.raises(SystemExit) as stopped:
             main(setup(**changes))
@@ -125,7 +126,7 @@ def test_every_default_is_labeled_in_help(capsys):
     with pytest.raises(SystemExit):
         main(["run", "--help"])
     shown = " ".join(capsys.readouterr().out.split())
-    for flag, default in (("--queue", "10000"), ("--rcvhwm", "10000"), ("--every-trials", "1"),
+    for flag, default in (("--queue", "10000"), ("--rcvhwm", "10000"), ("--every-trials", "1"), ("--refresh", "5"),
                           ("--sessions", str(DEFAULTS["sessions"])), ("--quiet-after", "300")):
         start = shown.index(f"{flag} ", shown.index("options:"))
         following = shown[start:start + 400]
@@ -137,6 +138,29 @@ def test_every_default_is_labeled_in_help(capsys):
     for action in numbers:
         assert "(default, a choice, unmeasured)" in action.help, action.dest
         assert action.default == DEFAULTS[action.dest]
+
+
+def test_every_number_reaches_the_analysis(setup, monkeypatch):
+    """`wlxo run`'s numbers are the ones the analysis is built with, flag by flag."""
+    built = {}
+
+    class Built(Exception):
+        pass
+
+    def live(**given):
+        built.update(given)
+        raise Built
+
+    monkeypatch.setattr(cli, "_Live", live)
+    with pytest.raises(Built):
+        main(setup(every_trials="3", refresh="2.5", sessions="4", quiet_after="9"))
+    assert {name: built[name] for name in ("every_trials", "refresh", "sessions", "quiet_after")} == {
+        "every_trials": 3, "refresh": 2.5, "sessions": 4, "quiet_after": 9.0}
+    built.clear()
+    with pytest.raises(Built):
+        main(setup())
+    assert {name: built[name] for name in ("every_trials", "refresh", "sessions", "quiet_after")} == {
+        name: DEFAULTS[name] for name in ("every_trials", "refresh", "sessions", "quiet_after")}
 
 
 def test_schemas_export_writes_the_schema(tmp_path, capsys):
@@ -223,3 +247,68 @@ def test_a_figure_is_rendered_by_wl_xevals_own_renderer(tmp_path, xeval_sessions
     _, figure = live.runner.figure("popout_search", "outcome_grid", "grid")
     assert rendered == [figure.figure]
     assert live.render("popout_search", "outcome_grid", "nothing") is None
+
+
+def test_the_analysis_runs_blocks_on_a_refresh_and_once_more_when_the_stream_goes_quiet(tmp_path, xeval_sessions,
+                                                                                     monkeypatch):
+    """`take` appends a line and runs no block until a refresh is due and enough lines are new; when
+    no line has come for `quiet_after`, the session is run to its last line, once."""
+    from wl_xeval import runner as xeval_runner
+
+    handed = []
+    real = xeval_runner.run_block
+
+    def run_block(block, task, settings, past):
+        handed.append(len(task.trials))
+        return real(block, task, settings, past)
+
+    monkeypatch.setattr(xeval_runner, "run_block", run_block)
+    declaration = tmp_path / "tasks" / "popout_search" / "analysis.toml"
+    declaration.parent.mkdir(parents=True)
+    declaration.write_text((ROOT / "tests" / "fixtures" / "declarations" / "popout_live.toml").read_text(
+        encoding="utf-8"), encoding="utf-8")
+    now = [100.0]
+    live = cli._Live(endpoint="tcp://rig:5600", xtasks=tmp_path, every_trials=2, sessions=2, quiet_after=30.0,
+                     refresh=5.0, clock=lambda: now[0])
+    folder = xeval_sessions["popout-standard/sessions/2027-01-14_01"]
+    lines = (folder / "xcon" / "trials.jsonl").read_bytes().splitlines()
+    for seq, line in enumerate(lines):
+        live.take(Frame(Envelope(1, "a1b2c3d4e5f60718", seq, "2027-01-14_01", "popout_search", 0, False), line,
+                        now[0]), 0)
+        now[0] += 1.0
+    assert handed == [2, 2]  # the first refresh, at once, on two lines; the third not yet run
+    (task,) = live.views().tasks
+    grid = [block for block in task.blocks if block.entry.name == "outcome_grid"][0]
+    assert task.trials_seen == 3 and grid.numbers.metrics["n_trials"] == 2
+    for at in (110.0, 120.0, 132.0):  # due, but one new line is fewer than every_trials; not yet quiet
+        now[0] = at
+        live.take(None, 0)
+    assert handed == [2, 2]
+    now[0] = 132.5  # the last line came at 102.0: quiet
+    live.take(None, 0)
+    assert handed == [2, 2, 3, 3]
+    (task,) = live.views().tasks
+    grid = [block for block in task.blocks if block.entry.name == "outcome_grid"][0]
+    assert grid.numbers.metrics["n_trials"] == 3 and live.views().stream.receiving is False
+    now[0] = 200.0
+    live.take(None, 0)
+    assert handed == [2, 2, 3, 3]
+
+    # every_trials 1: the refresh that comes due while the queue is empty runs the lines since.
+    handed.clear()
+    now[0] = 300.0
+    live = cli._Live(endpoint="tcp://rig:5600", xtasks=tmp_path, every_trials=1, sessions=2, quiet_after=30.0,
+                     refresh=5.0, clock=lambda: now[0])
+    for seq, line in enumerate(lines):
+        live.take(Frame(Envelope(1, "a1b2c3d4e5f60718", seq, "2027-01-14_01", "popout_search", 0, False), line,
+                        now[0]), 0)
+        now[0] += 1.0
+    assert handed == [1, 1]
+    now[0] = 304.9
+    live.take(None, 0)
+    assert handed == [1, 1]
+    now[0] = 305.0
+    live.take(None, 0)
+    assert handed == [1, 1, 3, 3]
+    grid = [block for block in live.views().tasks[0].blocks if block.entry.name == "outcome_grid"][0]
+    assert grid.numbers.metrics["n_trials"] == 3 and live.views().stream.receiving is True

@@ -128,6 +128,7 @@ def _runner(tmp_path, xeval_sessions):
     for seq, line in enumerate(lines):
         runner.add(tracker.see(Frame(Envelope(1, "a1b2c3d4e5f60718", seq, "2027-01-14_01", "popout_search",
                                               json.loads(line).get("run", 0), False), line, 1.0)))
+    runner.finish()
     return runner
 
 

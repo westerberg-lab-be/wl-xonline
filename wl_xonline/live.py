@@ -29,12 +29,24 @@ and a late join, a restart, lines lost or unreadable, where they apply.
 **A line the table cannot be built from** (`lines.Unreadable`, a key read here missing) is counted
 unreadable on the tracker, its key named, and left out; the next line is read.
 
+**A line costs an append; the blocks run on a refresh** (XO-009, ruled 2026-12-06). `add` turns
+the line into its row and appends it to the task's rows, which are kept, never rebuilt from the
+lines. The blocks run only in `refresh`: at most once every `refresh_s` seconds on `clock` (the
+`wlxo run` flag `--refresh`), and then only for a task with `every_trials` or more lines since its
+blocks last ran. A session's end forces a last refresh of its tasks with any line not yet run
+(`finish`): when a line of another session arrives, and when the caller says the stream went quiet
+or the replay ended. So a view's numbers are, as before, the offline function's on every row seen
+when its blocks last ran, by construction; between refreshes they are those of the last refresh,
+and the view's `trials_seen` already counts the lines since. Before this, every line rebuilt the
+task's table and ran its blocks, a cost that grew with the lines seen (measured under
+`docs/measurements/dev-machine/`).
+
 **What it keeps is bounded** (the controller's carry to Task 6). It keeps the state of the
 `sessions` sessions seen most recently, as the tracker does, and forgets the oldest beyond them,
 never the current one; a forgotten session seen again starts again from its next line. The figures
 a block drew are kept for the current session alone, each task's as last drawn, and let go when
 another session's line arrives. Within a session, what grows is one row a trial: the live blocks
-are recomputed on every row seen (Call 4).
+are recomputed on every row seen at each refresh (Call 4).
 
 **A figure is looked up, not rendered, here** (`figure`): the HTTP threads render it on request
 (`httpd.py`), keyed by the session, the task, the block, the figure and how many of the task's
@@ -44,7 +56,8 @@ lines its block had seen when it drew it, so a figure is rendered again only whe
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from wl_xeval import runner
@@ -60,10 +73,15 @@ from wl_xonline.lines import Unreadable
 from wl_xonline.tracker import SESSIONS, Accepted, Tracker, check_sessions
 from wl_xonline.views import FigureRef, LiveBlock, SessionInfo, TaskView, pane_hint
 
-__all__ = ["LIVE", "LiveRunner", "Unreadable"]
+__all__ = ["LIVE", "REFRESH_S", "LiveRunner", "Unreadable"]
 
 #: The `when`s that run live.
 LIVE = ("online", "both")
+
+#: Seconds between refreshes, at the least: the default of `wlxo run --refresh`, a choice,
+#: unmeasured. wl.works pulls the views no oftener than every 5 s (its answer to W1/W2,
+#: 2026-12-06), so blocks run oftener would be drawn for nobody there.
+REFRESH_S = 5.0
 
 
 @dataclasses.dataclass
@@ -96,16 +114,23 @@ class LiveRunner:
     """The live blocks of each task of each session, from the lines the tracker accepted.
 
     `xtasks_root` is the wl-xtasks checkout holding the declarations; `every_trials`, how many new
-    lines of a task between runs of its blocks; `tracker`, the `Tracker` that accepted the lines,
-    whose labels each block carries; `registry`, the blocks by name (wl-xeval's `BLOCKS` when
-    None); `sessions`, how many sessions' state it keeps, the most recent."""
+    lines of a task a refresh needs before it runs the task's blocks again; `tracker`, the
+    `Tracker` that accepted the lines, whose labels each block carries; `registry`, the blocks by
+    name (wl-xeval's `BLOCKS` when None); `sessions`, how many sessions' state it keeps, the most
+    recent; `refresh_s`, the least seconds on `clock` between two refreshes that run blocks."""
 
     def __init__(self, xtasks_root: Path, *, every_trials: int, tracker: Tracker,
-                 registry: Mapping[str, type[Block]] | None = None, sessions: int = SESSIONS) -> None:
+                 registry: Mapping[str, type[Block]] | None = None, sessions: int = SESSIONS,
+                 refresh_s: float = REFRESH_S, clock: Callable[[], float] = time.monotonic) -> None:
         if isinstance(every_trials, bool) or not isinstance(every_trials, int) or every_trials < 1:
             raise ValueError(f"every_trials is a whole number, 1 or more, not {every_trials!r}")
+        if isinstance(refresh_s, bool) or not isinstance(refresh_s, (int, float)) or not 0 <= refresh_s < float("inf"):
+            raise ValueError(f"refresh_s is a number of seconds, 0 or more, not {refresh_s!r}")
         self._root = Path(xtasks_root)
         self._every = every_trials
+        self._refresh_s, self._clock = float(refresh_s), clock
+        #: When blocks last ran, on `clock`; None before they first did.
+        self._refreshed: float | None = None
         self._tracker = tracker
         self._registry = BLOCKS if registry is None else registry
         self._keep = check_sessions(sessions)
@@ -120,6 +145,7 @@ class LiveRunner:
         made current, so `figure`, on another thread, always finds the session it names."""
         if session_id == self._current:
             return self._sessions[session_id]
+        self.finish()
         session = self._sessions.pop(session_id, None)
         session = self._sessions[session_id] = _Session() if session is None else session
         self._current = session_id
@@ -132,8 +158,9 @@ class LiveRunner:
         return session
 
     def add(self, accepted: Accepted) -> None:
-        """One line the tracker accepted: kept as its task's row, and the task's live blocks run
-        again when it is the `every_trials`-th since they last ran."""
+        """One line the tracker accepted: appended to its task's rows. No block runs here, ever:
+        they run in `refresh` and `finish`. A line of a session other than the last line's ends
+        that one, which `finish`es it first."""
         envelope, line = accepted.frame.envelope, accepted.line
         session = self._session(envelope.session)
         if envelope.demo:
@@ -153,9 +180,34 @@ class LiveRunner:
             return
         task.rows.setdefault(row["run_number"], []).append(row)
         task.since += 1
-        if task.since >= self._every:
-            task.since = 0
-            self._run(envelope.session, session, task)
+
+    def refresh(self) -> bool:
+        """The current session's live blocks run again, for each task with `every_trials` or more
+        lines since they last ran, when `refresh_s` seconds have passed since blocks last ran (or
+        none ever did). Whether any ran."""
+        now = self._clock()
+        if self._refreshed is not None and now - self._refreshed < self._refresh_s:
+            return False
+        return self._refresh(self._every, now)
+
+    def finish(self) -> bool:
+        """The current session's end: its live blocks run again for each task with any line since
+        they last ran, whenever blocks last ran. Whether any ran."""
+        return self._refresh(1, self._clock())
+
+    def _refresh(self, least: int, now: float) -> bool:
+        session_id = self._current
+        if session_id is None:
+            return False
+        session, ran = self._sessions[session_id], False
+        for task in session.tasks.values():
+            if task.uses and task.since >= least:
+                task.since = 0
+                self._run(session_id, session, task)
+                ran = True
+        if ran:
+            self._refreshed = now
+        return ran
 
     def _open(self, recorded: str) -> _Task:
         """A task first seen in a session: its declaration read, once."""

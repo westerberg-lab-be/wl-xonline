@@ -1,7 +1,8 @@
 """`wlxo`: run the live PC, and export the views' schema (the plan's Task 6).
 
     wlxo run --stream ENDPOINT --stream-key PATH --xtasks DIR --http HOST:PORT --token-file PATH
-             [--queue N] [--rcvhwm N] [--every-trials N] [--sessions N] [--quiet-after S]
+             [--queue N] [--rcvhwm N] [--every-trials N] [--refresh S] [--sessions N]
+             [--quiet-after S]
     wlxo schemas export DIR
 
 **`wlxo run`** reads the rig's trial stream as a listed reader (`--stream-key`, the reader's key
@@ -17,6 +18,12 @@ It runs until it is interrupted or sent SIGTERM.
 (the plan's Global Constraints). `WAKE_S`, how often the analysis thread looks up from an empty
 queue to see whether it was asked to stop, is not one: it bounds only how long a stop waits, and
 changes nothing a view shows.
+
+**A line is appended; the blocks run on a refresh** (XO-009): at most once every `--refresh`
+seconds, for a task with `--every-trials` new lines or more, and once more, for any line not yet
+run, when the stream goes quiet (`--quiet-after`) or another session's line arrives
+(`LiveRunner.refresh` and `finish`). The analysis thread looks for a refresh after each line and
+each time it wakes from an empty queue.
 
 **Receiving** is a fact about this PC: a line arrived within `--quiet-after` seconds on its own
 monotonic clock. While it does not, `GET /health` is `degraded`, saying so, and names no session,
@@ -39,7 +46,7 @@ from pathlib import Path
 
 from wl_xonline import __version__, httpd, stream
 from wl_xonline import views as _views
-from wl_xonline.live import LiveRunner
+from wl_xonline.live import REFRESH_S, LiveRunner
 from wl_xonline.stream import Frame
 from wl_xonline.tracker import SESSIONS, Tracker
 from wl_xonline.views import RunnerInfo, StreamState, Views
@@ -47,8 +54,10 @@ from wl_xonline.views import RunnerInfo, StreamState, Views
 __all__ = ["DEFAULTS", "WAKE_S", "TokenRefused", "main", "read_token"]
 
 #: Each process number's default, every one a choice, unmeasured (the plan's Task 6, and the
-#: controller's carry for `--sessions`; `--quiet-after` for /health's `session` reading).
-DEFAULTS = {"queue": 10000, "rcvhwm": 10000, "every_trials": 1, "sessions": SESSIONS, "quiet_after": 300.0}
+#: controller's carry for `--sessions`; `--quiet-after` for /health's `session` reading; `--refresh`
+#: for XO-009, 2026-12-06).
+DEFAULTS = {"queue": 10000, "rcvhwm": 10000, "every_trials": 1, "refresh": REFRESH_S, "sessions": SESSIONS,
+            "quiet_after": 300.0}
 
 #: Seconds the analysis thread waits on an empty queue before it looks whether it was asked to stop.
 WAKE_S = 0.5
@@ -157,8 +166,13 @@ def _parser() -> argparse.ArgumentParser:
                      help=f"ZeroMQ's receive high-water mark on the stream (0: no limit). {DEFAULTS['rcvhwm']} "
                      f"{_UNMEASURED}")
     run.add_argument("--every-trials", type=_whole(1), default=DEFAULTS["every_trials"], metavar="N",
-                     help="run a task's live blocks again after every N of its new lines. "
+                     help="a refresh runs a task's live blocks again only once N of its lines have "
+                     "arrived since they last ran (a session's end runs them on any). "
                      f"{DEFAULTS['every_trials']} {_UNMEASURED}")
+    run.add_argument("--refresh", type=_seconds, default=DEFAULTS["refresh"], metavar="S",
+                     help="the least seconds between two runs of the live blocks, on this PC's clock; a line "
+                     "only counts and is kept in between. wl.works pulls the views no oftener than every 5 s. "
+                     f"{DEFAULTS['refresh']:g} {_UNMEASURED}")
     run.add_argument("--sessions", type=_whole(1), default=DEFAULTS["sessions"], metavar="N",
                      help="how many sessions' state is kept, the most recent; an older one's is forgotten. "
                      f"{DEFAULTS['sessions']} {_UNMEASURED}")
@@ -189,11 +203,12 @@ class _Live:
     """The analysis: the tracker, the live runner, and the views they make, swapped in whole."""
 
     def __init__(self, *, endpoint: str, xtasks: Path, every_trials: int, sessions: int, quiet_after: float,
-                 clock=time.monotonic) -> None:
+                 refresh: float = REFRESH_S, clock=time.monotonic) -> None:
         import wl_xeval
 
         self.tracker = Tracker(sessions=sessions)
-        self.runner = LiveRunner(xtasks, every_trials=every_trials, tracker=self.tracker, sessions=sessions)
+        self.runner = LiveRunner(xtasks, every_trials=every_trials, tracker=self.tracker, sessions=sessions,
+                                 refresh_s=refresh, clock=clock)
         self._info = RunnerInfo(wl_xonline_version=__version__, wl_xeval_version=wl_xeval.__version__,
                                 xtasks_commit=_commit(xtasks))
         self._endpoint, self._quiet, self._clock = endpoint, quiet_after, clock
@@ -202,14 +217,19 @@ class _Live:
         self._published: tuple[Views, float | None] = (self._build(), None)
 
     def take(self, item, fell_behind: int) -> None:
-        """One item from the subscriber (or None), through the tracker and the runner; the views
-        rebuilt when anything arrived."""
+        """One item from the subscriber (or None), through the tracker and the runner; a refresh
+        when one is due, and a session's last when the stream has gone quiet since its last line;
+        the views rebuilt when anything arrived or blocks ran."""
         if isinstance(item, Frame):
             self._envelope = item.envelope
         accepted = self.tracker.take(item, fell_behind)
         if accepted is not None:
             self.runner.add(accepted)
-        if item is not None or fell_behind != self._fell_behind:
+        ran = self.runner.refresh()
+        last = self.tracker.last_received_s
+        if last is not None and self._clock() - last > self._quiet:
+            ran = self.runner.finish() or ran  # nothing to run once run: a quiet stream adds no line
+        if ran or item is not None or fell_behind != self._fell_behind:
             self._fell_behind = fell_behind
             self._published = (self._build(), self.tracker.last_received_s)
 
@@ -269,7 +289,7 @@ def _run(args: argparse.Namespace) -> int:
     except ValueError as refused:
         return _refused(str(refused))
     live = _Live(endpoint=args.stream, xtasks=xtasks, every_trials=args.every_trials, sessions=args.sessions,
-                 quiet_after=args.quiet_after)
+                 quiet_after=args.quiet_after, refresh=args.refresh)
     host, port = args.http
     try:
         server = httpd.serve(live.views, host=host, port=port, token=token, render=live.render)

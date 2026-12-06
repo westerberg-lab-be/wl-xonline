@@ -60,6 +60,7 @@ def _built(lines: list[bytes], xtasks: Path, *, session: str, demo: bool = False
         accepted = tracker.see(Frame(Envelope(1, PUBLISHER, seq, session, "popout_search", decoded.get("run", 0),
                                               demo), line, 0.0))
         runner.add(accepted)
+    runner.finish()
     info, tasks = runner.snapshot()
     return Views(runner=RunnerInfo(wl_xonline_version=__version__, wl_xeval_version=wl_xeval.__version__),
                  stream=StreamState(endpoint=ENDPOINT, receiving=receiving, publisher=PUBLISHER, stream_schema=1,

@@ -31,8 +31,10 @@ for the whole build.
   - The tracker and the runner keep the `--sessions` most recent sessions (8 by default), and figures for the current
     session alone.
   - `docs/fixtures/views/` (five pop-out samples) and `docs/fixtures/health/` (two answers), made by
-    `tools/sample_views.py`; `tools/measure_live.py` measured the runner on this dev Mac. A line's cost
-    grows with the trials seen, since every line reruns the blocks over all of them (XO-009).
+    `tools/sample_views.py`; `tools/measure_live.py` measured the runner on this dev Mac.
+  - **XO-009, closed:** a line only appends its row; the blocks run on a refresh, at most once every `--refresh`
+    seconds (5 by default) and at a session's end (`LiveRunner.refresh` and `finish`). The re-measurement is
+    `docs/measurements/dev-machine/2026-12-06-live-runner.md`.
   - `tests/test_end_to_end.py`: `wlxo run` reads `wlx run --trial-stream` (no `--link`) end to end; it needs wl-xcon's
     trial stream, so it skips against wl-xcon `main` (XO-006).
 

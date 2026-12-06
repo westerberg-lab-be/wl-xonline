@@ -157,8 +157,9 @@ rebuilt on top of it, so there is one place a block's failure is isolated.
 every block of a file and writes a tree. A live runner runs one block on a growing slice after every few lines, and
 writes nothing. Calling the block's `run` directly would copy the runner's isolation, and the two would drift.
 
-**What wl-xonline does with it:** after each `every_trials`-th line it calls `run_block` for each live block on the
-rebuilt `TaskSlice`, and keeps the `BlockEntry` and `BlockNumbers` in its view.
+**What wl-xonline does with it:** at each refresh (at most once every `--refresh` seconds, and at a session's end;
+XO-009) it calls `run_block` for each live block on the `TaskSlice` of every row seen, and keeps the `BlockEntry`
+and `BlockNumbers` in its view.
 
 **The test that reads it:** `tests/test_live.py`, `test_a_failing_block_fails_alone` and
 `test_a_block_needing_events_is_said_not_run`.

@@ -191,6 +191,12 @@ Five conditions the spec implies that a person meets first, each pinned by a tes
    rebuilds the task's `TaskSlice` from every line seen and calls wl-xeval's single-block run. This recomputes
    rather than folding incrementally, so the live numbers are the offline function's output on the rows seen, by
    construction. Its cost is measured by `tools/measure_live.py` (T6) before anything is said about it.
+   **Amended 2026-12-06 (XO-009, the controller's ruling after T6's measurement):** a line only appends its row to
+   the task's rows, which are kept, never rebuilt per line. The blocks run on a refresh: at most once every
+   `--refresh` seconds (5 by default, a choice, unmeasured; wl.works pulls no oftener), for a task with
+   `every_trials` new lines or more, and once more on any line not yet run when the session ends (another
+   session's line, or the stream quiet for `--quiet-after`). A view is the offline function's output on the rows
+   seen at its last refresh.
 5. **The pane renders numbers only.** `wlx serve` fetches the views server-side. The page never loads markup, script
    or images from the live PC, and the CSP does not change. Figures (PNG) are for wl.works. The PI may change this at
    the look STOP.

@@ -9,13 +9,17 @@ measured shapes" (wl.works' ask (b)). This script:
    checkout, headless and unpaced, the stream off: its `trials.jsonl` is what the rig would
    stream;
 2. frames each line as the rig frames it (the envelope's seven keys, one publisher, `seq` from 0),
-   and hands it to `Tracker.see` and then `LiveRunner.add`, with the pop-out's test declaration
+   and hands it to `Tracker.see` and then `LiveRunner.add` and `LiveRunner.refresh`, as the
+   analysis thread of `wlxo run` does, with the pop-out's test declaration
    (`tests/fixtures/declarations/popout_live.toml`: `outcome_grid` online, `behavior_summary`
-   both) and `every_trials` from `--every-trials`; **each `add` is timed** with
-   `time.perf_counter_ns` around the call;
+   both) and `every_trials` from `--every-trials`. **Each line's `add` and `refresh` are timed**
+   together with `time.perf_counter_ns`. The runner's clock is the script's: it stands still but
+   at the line counts in `CHECKPOINTS` (and the last line), where it moves on by the refresh
+   interval, so a refresh is due there and nowhere else; **each such refresh is timed on its
+   own** (XO-009: the blocks run on a refresh, never on a line);
 3. after the last line, measures the bytes of `GET /views`'s answer (`views.dump`) and of each
    figure's PNG (wl-xeval's `render_png`), as `wlxo run` would serve them; the views' bytes are
-   also read every `--every-trials`-th line, and the largest kept.
+   also read after each refresh, and the largest kept.
 
 It writes `docs/measurements/<host-label>/<date>-live-runner.md`. **That file is the only place a
 number about the live runner's cost may appear.**
@@ -48,12 +52,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from wl_xonline import views as views_module  # noqa: E402
-from wl_xonline.live import LiveRunner  # noqa: E402
+from wl_xonline.live import REFRESH_S, LiveRunner  # noqa: E402
 from wl_xonline.stream import Envelope, Frame  # noqa: E402
 from wl_xonline.tracker import Tracker  # noqa: E402
 from wl_xonline.views import RunnerInfo, StreamState, Views  # noqa: E402
 
 DECLARATION = ROOT / "tests" / "fixtures" / "declarations" / "popout_live.toml"
+#: The line counts at which a refresh is made due, besides the last line.
+CHECKPOINTS = (1, 100, 500, 1000, 2000, 3000, 4000, 5000)
 SESSION = "2027-01-14_01"
 PUBLISHER = "a1b2c3d4e5f60718"
 
@@ -113,22 +119,32 @@ def measure(lines_path: Path, every: int) -> dict:
     from wl_xeval.figures import render_png
 
     raw = [line for line in lines_path.read_bytes().splitlines() if line.strip()]
+    due = {count for count in CHECKPOINTS if count <= len(raw)} | {len(raw)}
     with tempfile.TemporaryDirectory() as xtasks:
         declaration = Path(xtasks) / "tasks" / "popout_search" / "analysis.toml"
         declaration.parent.mkdir(parents=True)
         declaration.write_text(DECLARATION.read_text(encoding="utf-8"), encoding="utf-8")
         tracker = Tracker()
-        runner = LiveRunner(Path(xtasks), every_trials=every, tracker=tracker)
-        timings, largest = [], 0
+        now = [0.0]
+        runner = LiveRunner(Path(xtasks), every_trials=every, tracker=tracker, refresh_s=REFRESH_S,
+                            clock=lambda: now[0])
+        timings, refreshes, largest = [], [], 0
         for seq, line in enumerate(raw):
             run = json.loads(line).get("run", 0)
             frame = Frame(Envelope(1, PUBLISHER, seq, SESSION, "popout_search", run, False), line, 0.0)
             accepted = tracker.see(frame)
+            if seq + 1 in due:
+                now[0] += REFRESH_S
+                runner.add(accepted)
+                start = time.perf_counter_ns()
+                ran = runner.refresh()
+                refreshes.append((seq + 1, time.perf_counter_ns() - start, ran))
+                largest = max(largest, len(views_module.dump(_views(tracker, runner))))
+                continue
             start = time.perf_counter_ns()
             runner.add(accepted)
+            runner.refresh()
             timings.append(time.perf_counter_ns() - start)
-            if (seq + 1) % every == 0:
-                largest = max(largest, len(views_module.dump(_views(tracker, runner))))
         final = _views(tracker, runner)
         figures = {}
         for task in final.tasks:
@@ -136,7 +152,8 @@ def measure(lines_path: Path, every: int) -> dict:
                 for ref in block.figures:
                     _, figure = runner.figure(task.task, block.entry.name, ref.name)
                     figures[ref.href] = len(render_png(figure.figure))
-        return {"lines": len(raw), "timings": timings, "views_final": len(views_module.dump(final)),
+        return {"lines": len(raw), "timings": timings, "refreshes": refreshes,
+                "views_final": len(views_module.dump(final)),
                 "views_largest": max(largest, len(views_module.dump(final))), "figures": figures,
                 "trials_seen": [task.trials_seen for task in final.tasks]}
 
@@ -169,8 +186,9 @@ def write(result: dict, *, label: str, trials: int, every: int, command: str, lo
 
     timings = result["timings"]
     n = len(timings)
-    windows = [("every line", timings), ("lines 1-100", timings[:100]),
-               (f"lines {max(1, n - 99)}-{n}", timings[-100:])]
+    windows = [("every such line", timings), ("the first 100", timings[:100]), ("the last 100", timings[-100:])]
+    refreshes = "\n".join(f"| {count} | {spent / 1e6:.1f} | {'yes' if ran else 'no'} |"
+                           for count, spent, ran in result["refreshes"])
     date = subprocess.run(["date", "+%F"], env=dict(os.environ, TZ="America/New_York"), capture_output=True,
                           text=True, check=True).stdout.strip()
     path = out / label / f"{date}-live-runner.md"
@@ -178,10 +196,14 @@ def write(result: dict, *, label: str, trials: int, every: int, command: str, lo
     figures = "\n".join(f"| `{href}` | {size:,} |" for href, size in sorted(result["figures"].items()))
     path.write_text(f"""# The live runner: what a line costs it, and how large its views and figures are
 
-> **Not the live PC's measurement, and not a latency.** The elapsed time `LiveRunner.add` takes for one line, on
+> **Not the live PC's measurement, and not a latency.** The elapsed time the live runner takes for a line, and for a
+> refresh, on
 > the machine below (a development Mac, not the live-analysis PC, which is not bought: XO-001), under whatever else
 > it was doing: a call the operating system set aside counts the time it waited. Nothing here says when a line
 > reaches the live PC, or when a view reaches wl.works.
+>
+> Before XO-009 (2026-12-06) every line rebuilt the task's table and ran its blocks; what that cost on this machine
+> is this file as committed at `a679907`.
 
 **Date:** {date}.
 **Command:** `{command}`.
@@ -197,14 +219,23 @@ wl-xeval {_xeval()}.
 A simulated session of the pop-out search (wl-xtasks `tasks/popout_search.py`, its plain run of {trials} trials,
 seed 5) on wl-xcon's simulators, run by `wlx run` headless and unpaced with the stream off; its `trials.jsonl`
 ({result["lines"]} lines) framed as the rig frames them and handed, one line at a time, to `Tracker.see` and
-`LiveRunner.add`, with the pop-out's test declaration (`outcome_grid` online, `behavior_summary` both) and
-`every_trials` {every}. Each `add` timed with `time.perf_counter_ns` around the call: with `every_trials` 1 each
-call rebuilds the task's rows and runs both blocks on every line seen (Call 4), drawing their figures (not
-rendering them).
+`LiveRunner.add` and `LiveRunner.refresh`, as `wlxo run`'s analysis thread hands them, with the pop-out's test
+declaration (`outcome_grid` online, `behavior_summary` both) and `every_trials` {every}.
+
+**A line** (XO-009): `add`, which appends the line's row to its task's rows, then `refresh`, not due; the two
+timed together with `time.perf_counter_ns`. No block runs. The {n} lines at which no refresh was made due:
 
 | lines | count | min (us) | median (us) | p90 (us) | p99 (us) | max (us) |
 |---|---|---|---|---|---|---|
 {chr(10).join(_row(name, values) for name, values in windows)}
+
+**A refresh**: the runner's clock moved on by the refresh interval ({REFRESH_S:g} s, `wlxo run`'s default) at these
+line counts alone, so `refresh` was due there, and timed on its own. Each builds the task's table from its rows
+and runs both blocks on every line seen (Call 4), drawing their figures (not rendering them). One timing each:
+
+| lines seen | refresh (ms) | blocks ran |
+|---|---|---|
+{refreshes}
 
 ## Sizes, for the byte bounds in `views.json`
 

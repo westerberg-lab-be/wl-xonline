@@ -113,6 +113,7 @@ def _rebuilt(xtasks: Path, lines: list[bytes], first: int):
             continue
         runner.add(tracker.see(Frame(Envelope(1, "0" * 16, seq, SESSION, "popout_search", decoded.get("run", 0),
                                               False), line, 0.0)))
+    runner.finish()
     return runner
 
 
@@ -171,7 +172,12 @@ def test_wlxo_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon_
             late = [label for label in current["labels"] if label["kind"] == "late_join"]
             unseen = late[0]["count"] if late else 0
             tasks = current["tasks"]
-            if tasks and tasks[0]["trials_seen"] + unseen == TRIALS or time.monotonic() > deadline:
+            # every line seen, and the blocks run on them all: the refresh after the last line is
+            # due within --refresh of the one before it (XO-009)
+            ran = [block["numbers"]["metrics"]["n_trials"] for task in tasks for block in task["blocks"]
+                   if block["entry"]["name"] == "outcome_grid" and block["numbers"]]
+            if tasks and tasks[0]["trials_seen"] + unseen == TRIALS and ran == [tasks[0]["trials_seen"]] or \
+                    time.monotonic() > deadline:
                 break
             time.sleep(0.2)
         health = json.loads(_get(base, "/health")[2])

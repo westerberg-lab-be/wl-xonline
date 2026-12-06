@@ -99,16 +99,33 @@ def _place(root: Path, task: str, fixture: str) -> Path:
 
 
 def _feed(runner: LiveRunner, tracker: Tracker, lines, *, task: str, session: str = SESSION,
-          publisher: str = PUB_A, seq: int = 0, demo: bool = False) -> int:
-    """Each line framed as the rig frames it, accepted by the tracker and added; the next `seq`."""
+          publisher: str = PUB_A, seq: int = 0, demo: bool = False, end: bool = True,
+          refresh: bool = False) -> int:
+    """Each line framed as the rig frames it, accepted by the tracker and added, with a refresh
+    after each when `refresh`, as the analysis thread does; then, when `end`, the session's end
+    (`finish`). The next `seq`."""
     for line in lines:
         frame = Frame(Envelope(1, publisher, seq, session, task, line.get("run", 0), demo),
                       json.dumps(line).encode("utf-8"), 1.0)
         accepted = tracker.see(frame)
         assert accepted is not None
         runner.add(accepted)
+        if refresh:
+            runner.refresh()
         seq += 1
+    if end:
+        runner.finish()
     return seq
+
+
+class Clock:
+    """A clock the test moves."""
+
+    def __init__(self, now: float = 100.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
 
 
 def _view(runner: LiveRunner, task: str):
@@ -187,21 +204,151 @@ def test_numbers_build_up_trial_by_trial(tmp_path, xeval_sessions):
 
 
 def test_every_trials_is_honored(tmp_path, xeval_sessions, spy):
-    """`every_trials=10` and 25 lines give two runs, the last on 20 lines; the view counts 25."""
+    """`every_trials=10` and 25 lines, each refresh due: two runs, the last on 20 lines, while the
+    view counts 25; the session's end runs the last 5."""
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     tracker = Tracker()
-    runner = LiveRunner(root, every_trials=10, tracker=tracker)
-    _feed(runner, tracker, _lines(xeval_sessions[FUZZ])[:25], task="fuzzed")
+    runner = LiveRunner(root, every_trials=10, tracker=tracker, refresh_s=0)
+    _feed(runner, tracker, _lines(xeval_sessions[FUZZ])[:25], task="fuzzed", end=False, refresh=True)
     assert spy == ["outcome_grid", "behavior_summary"] * 2
     view = _view(runner, "fuzzed")
     assert view.trials_seen == 25
     assert _block(view, "outcome_grid").numbers.metrics["n_trials"] == 20
+    assert runner.finish() is True and runner.finish() is False
+    assert _block(_view(runner, "fuzzed"), "outcome_grid").numbers.metrics["n_trials"] == 25
+    assert spy == ["outcome_grid", "behavior_summary"] * 3
 
 
 def test_every_trials_is_a_whole_number_from_one(tmp_path):
     for wrong in (0, -1, True, 1.0, "1"):
         with pytest.raises(ValueError, match="every_trials"):
             LiveRunner(tmp_path, every_trials=wrong, tracker=Tracker())
+
+
+def test_refresh_s_is_a_number_of_seconds_from_zero(tmp_path):
+    for wrong in (-1, -0.5, True, float("nan"), float("inf"), "5"):
+        with pytest.raises(ValueError, match="refresh_s"):
+            LiveRunner(tmp_path, every_trials=1, tracker=Tracker(), refresh_s=wrong)
+    for right in (0, 0.25, 5):
+        LiveRunner(tmp_path, every_trials=1, tracker=Tracker(), refresh_s=right)
+
+
+# --- XO-009: a line is appended; the blocks run on a refresh -----------------------------------
+
+
+@pytest.fixture
+def sizes(monkeypatch):
+    """How many trials each of wl-xeval's `run_block` calls was handed, in order."""
+    handed: list[int] = []
+    real = xeval_runner.run_block
+
+    def run_block(block, task, settings, past):
+        handed.append(len(task.trials))
+        return real(block, task, settings, past)
+
+    monkeypatch.setattr(xeval_runner, "run_block", run_block)
+    return handed
+
+
+def test_no_block_runs_between_refreshes(tmp_path, xeval_sessions, sizes):
+    """`add` never runs a block, however many lines arrive; a refresh runs them at most once every
+    `refresh_s` on the runner's clock, and the view counts every line in between."""
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    clock = Clock()
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker, refresh_s=5.0, clock=clock)
+    lines = _lines(xeval_sessions[FUZZ])
+    _feed(runner, tracker, lines[:30], task="fuzzed", end=False)
+    assert sizes == []
+    assert _view(runner, "fuzzed").trials_seen == 30 and _view(runner, "fuzzed").blocks == []
+
+    assert runner.refresh() is True  # none ran yet: the first refresh is due at once
+    assert sizes == [30, 30]
+    seq = 30
+    for line in lines[30:60]:  # a line a second, a refresh after each, as the analysis thread does
+        clock.now += 1.0
+        seq = _feed(runner, tracker, [line], task="fuzzed", seq=seq, end=False)
+        runner.refresh()
+    # due at 105, 110, ..., 130: six refreshes in 30 s, on the lines seen by then
+    assert sizes == [30, 30, 35, 35, 40, 40, 45, 45, 50, 50, 55, 55, 60, 60]
+    clock.now += 4.999
+    seq = _feed(runner, tracker, lines[60:62], task="fuzzed", seq=seq, end=False)
+    assert runner.refresh() is False and len(sizes) == 14
+    view = _view(runner, "fuzzed")
+    assert view.trials_seen == 62 and _block(view, "outcome_grid").numbers.metrics["n_trials"] == 60
+    clock.now += 0.001
+    assert runner.refresh() is True and sizes[-2:] == [62, 62]
+    assert runner.refresh() is False  # nothing new, and not due
+    clock.now += 60.0
+    assert runner.refresh() is False and len(sizes) == 16  # due, but no line since: nothing runs
+    _feed(runner, tracker, lines[62:63], task="fuzzed", seq=seq, end=False)
+    assert runner.refresh() is True and sizes[-2:] == [63, 63]  # a refresh that ran nothing is not one
+
+
+def test_the_views_after_a_refresh_equal_a_full_rebuild(tmp_path, xeval_sessions):
+    """After each refresh along a stream fed a line a second, the views equal those of a new runner
+    handed the same lines and run once: the rows kept between refreshes lose none and add none.
+    The stream holds a resume (a second publisher) and a second task."""
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    _place(root, "popout_search", "popout_live.toml")
+    fuzz = _lines(xeval_sessions[FUZZ])
+    popout = [{**line, "trial_number": 59 + number, "run": 1, "run_in_session": 2}
+              for number, line in enumerate(_lines(xeval_sessions[POPOUT]), start=1)]
+    stream = ([(line, "fuzzed", PUB_A) for line in fuzz[:40]] + [(line, "fuzzed", PUB_B) for line in fuzz[40:59]]
+              + [(line, "popout_search", PUB_B) for line in popout])
+
+    def added(runner: LiveRunner, tracker: Tracker, seq: int, item) -> None:
+        line, task, publisher = item
+        runner.add(tracker.see(Frame(Envelope(1, publisher, seq, SESSION, task, line.get("run", 0), False),
+                                     json.dumps(line).encode("utf-8"), 1.0)))
+
+    def rebuilt(k: int):
+        tracker = Tracker()
+        runner = LiveRunner(root, every_trials=1, tracker=tracker)
+        for seq, item in enumerate(stream[:k]):
+            added(runner, tracker, seq, item)
+        assert runner.finish() is True
+        return runner.snapshot()
+
+    clock = Clock()
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=1, tracker=tracker, refresh_s=3.0, clock=clock)
+    compared = []
+    for seq, item in enumerate(stream):
+        added(runner, tracker, seq, item)
+        clock.now += 1.0
+        if runner.refresh():
+            assert runner.snapshot() == rebuilt(seq + 1), seq + 1
+            compared.append(seq + 1)
+    assert len(compared) == 21 and compared[0] == 1 and compared[-1] == 61
+    runner.finish()
+    assert runner.snapshot() == rebuilt(len(stream))
+    counts = {view.task: _block(view, "outcome_grid").numbers.metrics["n_trials"] for view in runner.snapshot()[1]}
+    assert counts == {"fuzzed": 59, "popout_search": 3}
+
+
+def test_a_sessions_end_forces_a_final_refresh(tmp_path, xeval_sessions, sizes):
+    """A refresh not yet due: the first line of another session runs the last one's blocks on all
+    its lines before it is left, and `finish` runs the current one's, due or not."""
+    root = _place(tmp_path, "fuzzed", "popout_live.toml")
+    clock = Clock()
+    tracker = Tracker()
+    runner = LiveRunner(root, every_trials=10, tracker=tracker, refresh_s=5.0, clock=clock)
+    lines = _lines(xeval_sessions[FUZZ])
+    seq = _feed(runner, tracker, lines[:10], task="fuzzed", end=False, refresh=True)
+    seq = _feed(runner, tracker, lines[10:17], task="fuzzed", seq=seq, end=False, refresh=True)
+    assert sizes == [10, 10]  # one refresh, at the 10th line; the clock has not moved since
+    seq = _feed(runner, tracker, lines[:3], task="fuzzed", session=LATER, publisher=PUB_B, end=False)
+    assert sizes == [10, 10, 17, 17]  # the earlier session's end, on its 17 lines
+    assert runner.snapshot()[0].id == LATER and _view(runner, "fuzzed").blocks == []
+    assert runner.finish() is True and sizes[-2:] == [3, 3]
+    view = _view(runner, "fuzzed")
+    assert view.trials_seen == 3 and _block(view, "outcome_grid").numbers.metrics["n_trials"] == 3
+    # The earlier session, seen again, holds what its end ran.
+    _feed(runner, tracker, lines[17:18], task="fuzzed", publisher=PUB_A, seq=17, end=False)
+    assert sizes[-2:] == [3, 3]  # LATER had nothing new to run
+    view = _view(runner, "fuzzed")
+    assert view.trials_seen == 18 and _block(view, "outcome_grid").numbers.metrics["n_trials"] == 17
 
 
 def test_a_failing_block_fails_alone(tmp_path, xeval_sessions):
@@ -457,9 +604,9 @@ def test_a_figure_is_held_for_the_current_session_alone(tmp_path, xeval_sessions
     assert runner.figure("popout_search", "outcome_grid", "nothing") is None
     assert runner.figure("popout_search", "behavior_summary", "grid") is None
     assert runner.figure("other_task", "outcome_grid", "grid") is None
-    _feed(runner, tracker, lines[:1], task="popout_search", session=LATER, publisher=PUB_B)
+    _feed(runner, tracker, lines[:1], task="popout_search", session=LATER, publisher=PUB_B, end=False)
     assert runner.figure("popout_search", "outcome_grid", "grid") is None
-    _feed(runner, tracker, lines[:1], task="popout_search", session=SESSION, publisher=PUB_A, seq=3)
+    _feed(runner, tracker, lines[:1], task="popout_search", session=SESSION, publisher=PUB_A, seq=3, end=False)
     assert runner.figure("popout_search", "outcome_grid", "grid") is None
     _feed(runner, tracker, lines[1:3], task="popout_search", session=SESSION, publisher=PUB_A, seq=4)
     assert runner.figure("popout_search", "outcome_grid", "grid")[0][-1] == 6
