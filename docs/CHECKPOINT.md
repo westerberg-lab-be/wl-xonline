@@ -20,7 +20,7 @@ imports and holds only `__version__ = "0.0.1"`. Created public under westerberg-
   with `XO-` IDs). `tests/conftest.py` finds the wl-xcon, wl-xtasks and wl-preproc checkouts, puts
   wl-xcon and wl-preproc on `sys.path`, and gives every later task `xcon_root`, `xtasks_root` and
   `preproc_root`.
-- **CI** (`.github/workflows/ci.yml`): pytest on 3.11 and 3.13 with all three checkouts required,
+- **CI** (`.github/workflows/ci.yml`): pytest on 3.13 only with all three checkouts required,
   the mutation gate on changed modules each push, the full sweep nightly.
   `.github/workflows/manifest.yml` runs `wl-check` at wl-manifest's pinned commit.
 - **`wl.yaml` has no `runs_on`**: the live-analysis PC has no machine class in wl-stack yet

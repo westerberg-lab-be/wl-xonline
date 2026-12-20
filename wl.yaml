@@ -32,11 +32,11 @@ builds_on: [dws, mws]
 
 third_party:
   - name: python
-    constraint: ">=3.11"
+    constraint: ">=3.13"
     why: >-
-      The floor wl-xeval and wl-xcon share; `tomllib`, which reads a task's
+      The lab runs 3.13 only (2026-12-20); `tomllib`, which reads a task's
       analysis declaration, entered the standard library in 3.11. CI runs
-      3.11 and 3.13.
+      3.13.
   - name: pyzmq
     constraint: ">=26.4"
     why: >-
