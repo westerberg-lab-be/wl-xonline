@@ -610,3 +610,23 @@ def test_a_whole_character_written_as_two_halves_is_read():
                   b'{"trial_number": 1, "subject": "\\ud83d\\ude00"}'], 1.0)
     assert read.envelope.session == "\U0001f600"
     assert Tracker().see(read).line["subject"] == "\U0001f600"
+
+
+def test_a_message_whose_envelope_cannot_be_read_is_not_said_lost_too(frame):
+    """It arrived, and left the gap its `seq` would have filled: unreadable, and no more. A line lost
+    beside it is still lost, and a gap after a line that left none is the network's."""
+    broken = parse([b"{", b"{}"], 1.0)
+    tracker = Tracker()
+    for item in (frame(1, seq=0), broken, frame(3, seq=2)):
+        tracker.take(item)
+    assert _kinds(tracker) == ["rig_scored", "unreadable"] and tracker.partial(S1) is True
+    for item in (broken, frame(6, seq=5)):
+        tracker.take(item)
+    assert _one(tracker, "dropped").count == 1 and _one(tracker, "unreadable").count == 2
+    for item in (broken, frame(7, seq=6), frame(9, seq=8)):  # this one took no `seq` of the rig's
+        tracker.take(item)
+    assert _one(tracker, "dropped").count == 2
+    # A line that was read, and left out later (`note`), took its own `seq`: it fills no gap.
+    tracker.note(labels.unreadable("a line with no block"))
+    tracker.take(frame(11, seq=10))
+    assert _one(tracker, "dropped").count == 3

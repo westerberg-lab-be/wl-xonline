@@ -876,6 +876,29 @@ def test_another_animals_figure_is_never_served_for_this_ones(tmp_path, xgameove
     assert first != second and (first[1], second[1], first[-1], second[-1]) == ("one", "two", 3, 3)
 
 
+def test_a_figures_key_names_the_animal_it_was_looked_up_for(tmp_path, xgameover_sessions):
+    """Another animal's line, or another session's, comes while the figure is being looked up, here at
+    the moment its drawing is read: the key still names the one whose drawing it is."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    for change in ({"session": SESSION}, {"session": LATER}):
+        runner, tracker = _runner(_place(tmp_path / change["session"], "popout_search", "popout_live.toml"))
+        seq = _feed(runner, tracker, [{**line, "subject": "One"} for line in lines], task="popout_search")
+        came = []
+
+        class Interrupted(dict):
+            def get(self, *asked):
+                came.append(asked)
+                _feed(runner, tracker, [{**lines[0], "trial_number": 4, "subject": "two"}], task="popout_search",
+                      seq=seq, **change)
+                return super().get(*asked)
+
+        task = runner._sessions[SESSION].tasks["popout_search"]
+        task.drawn = (task.drawn[0], Interrupted(task.drawn[1]))
+        key, figure = runner.figure("popout_search", "outcome_grid", "grid")
+        assert len(came) == 1 and (runner.snapshot()[0].id, runner.snapshot()[0].subject) == (change["session"], "two")
+        assert (key.session, key.subject, figure.name) == (SESSION, "One", "grid")
+
+
 #: What a module may compute: counters of lines and labels, and sequence arithmetic, which is
 #: addition and subtraction; and a path joined with `/`, by function name.
 DIVISION_ALLOWED = {("stream.py", "_checkout_containing")}

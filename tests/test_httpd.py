@@ -504,3 +504,9 @@ def test_no_answer_but_a_figures_names_an_animal_in_its_headers(served, monkeypa
                                 ("/views", GOOD, 200), ("/health", GOOD, 200)):
         status, sent, _ = _ask(server, "GET", path, headers)
         assert status == code and not [name for name in sent if name.lower().startswith("x-wlxlf")], path
+
+
+def test_an_owners_name_is_encoded_but_for_its_plain_characters():
+    assert httpd.owner(_key("2027-01-14_01", "a/b c%~.Z")) == {
+        "X-Wlxlf-Session": "2027-01-14_01", "X-Wlxlf-Subject": "a%2Fb%20c%25~.Z"}
+    assert httpd.owner(_key("s/1", None)) == {"X-Wlxlf-Session": "s%2F1"}
