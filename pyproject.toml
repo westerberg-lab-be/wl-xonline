@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wl-xonline"
 version = "0.0.1"
-description = "Each task's live analyses during a session: wl-xeval's blocks on the rig's trial stream, read-only"
+description = "Each task's live analyses during a session: wl-xgameover's blocks on the rig's trial stream, read-only"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -14,19 +14,18 @@ dependencies = [
     # The SUB end of wl-xcon's trial stream. The floor is wl-xcon's `console` extra's (its
     # `pyproject.toml`: `Socket.recv_into` entered pyzmq in 26.4), so one pyzmq serves both ends.
     "pyzmq>=26.4",
-    # The live blocks are wl-xeval's own (its blocks, `runner.run_block`, `SessionView`, the
-    # report's models), so the math lives once. Pinned to a commit of its `build-1`, which holds
-    # XE1-XE6; repinned to one on its `main` before this package's merge (XO-007). numpy and
+    # The live blocks are wl-xgameover's own (its blocks, `runner.run_block`, `SessionView`, the
+    # report's models), so the math lives once. Pinned to a commit on its `main`. numpy and
     # matplotlib come with it.
-    "wl-xeval @ git+https://github.com/westerberg-lab-be/wl-xeval.git@ea73276b901cb4a50a7e3cb8717d2232d6dacca0",
-    # The views' models (`wl_xonline/views.py`); wl-xeval's report models are pydantic 2 too.
+    "wl-xgameover @ git+https://github.com/westerberg-lab-be/wl-xgameover.git@bdf35eb5ae59acf348e53780e42eb18bc7218e20",
+    # The views' models (`wl_xonline/views.py`); wl-xgameover's report models are pydantic 2 too.
     "pydantic>=2",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "coverage>=7.10"]
-# What the tests need in order to import wl-preproc's own readers from its checkout -- not what
-# this package needs: wl-preproc's readers read YAML at import, as for wl-xeval.
+# What the tests need in order to import wl-xsavefile's own readers from its checkout -- not what
+# this package needs: wl-xsavefile's readers read YAML at import, as for wl-xgameover.
 # `tests/test_skeleton.py` reads `wl.yaml` with it too.
 # numpy: what wl-xcon's simulated sessions import, which `tests/test_stream_contract.py` streams
 # (wl-xcon's own floor, its `pyproject.toml`); pydantic, which they import too, is a dependency.

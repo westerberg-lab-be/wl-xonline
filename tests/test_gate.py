@@ -1,12 +1,11 @@
 """Check 10 of the integration gate (`wl_xonline/gate.py`): a task's live blocks on its simulated
-sessions, replayed through the rig's own framing and streamed over a real socket, equal to wl-xeval
+sessions, replayed through the rig's own framing and streamed over a real socket, equal to wl-xgameover
 where the inputs are the same.
 
-The sessions are the ones wl-xeval's tests copied from wl-xcon (`xeval_sessions`): the pop-out's
+The sessions are the ones wl-xgameover's tests copied from wl-xcon (`xgameover_sessions`): the pop-out's
 and the two reference sessions, all of `popout_search`. The declarations are
 `tests/fixtures/declarations/`, placed in a wl-xtasks tree of the test's own. The checks past the
-declaration need wl-xcon's trial stream (the `trialstream` fixture), so they skip against wl-xcon's
-`main` until its trial-stream branch merges (XO-006).
+declaration need wl-xcon's trial stream (the `trialstream` fixture).
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, ConfigDict
-from wl_xeval.blocks import BLOCKS, BlockResult, Metric
+from wl_xgameover.blocks import BLOCKS, BlockResult, Metric
 
 from wl_xonline import gate, lines
 from wl_xonline.cli import main
@@ -28,7 +27,7 @@ from wl_xonline.gate import NEURAL, PI_RULE, GateLine, check_live
 
 DECLARATIONS = Path(__file__).resolve().parent / "fixtures" / "declarations"
 POPOUT = ("popout-standard/sessions/2027-01-14_01", "reference-mac/sessions/2026-12-05_01",
-          "reference-wh-dws0/sessions/2026-12-05_01")
+          "reference-linux/sessions/2026-12-05_01")
 
 
 class _Stub:
@@ -69,8 +68,8 @@ class TimedTable(_Stub):
     part = "table"
 
     def run(self, task, settings, past) -> BlockResult:
-        from wl_xeval.blocks import Skip
-        from wl_xeval.table import Table
+        from wl_xgameover.blocks import Skip
+        from wl_xgameover.table import Table
 
         if self.part == "skip":
             raise Skip(f"{_timed(task)} timed trials")
@@ -86,7 +85,7 @@ class SkipsUntimed(_Stub):
     metrics = {"n": Metric("trials", "The trials.", flaggable=False)}
 
     def run(self, task, settings, past) -> BlockResult:
-        from wl_xeval.blocks import Skip
+        from wl_xgameover.blocks import Skip
 
         if not _timed(task):
             raise Skip("no trial times")
@@ -105,7 +104,7 @@ class UnitMap(_Stub):
 
 
 class ReactionTimes(_Stub):
-    """A block needing the events, which no live source carries (wl-xeval's own is not at the pin)."""
+    """A block needing the events, which no live source carries."""
 
     name = "reaction_times"
     needs = frozenset({"trials", "events"})
@@ -135,18 +134,18 @@ def _blocks(*uses: tuple[str, str]) -> str:
 
 
 @pytest.fixture
-def popout(xeval_sessions) -> list[Path]:
-    return [xeval_sessions[name] for name in POPOUT]
+def popout(xgameover_sessions) -> list[Path]:
+    return [xgameover_sessions[name] for name in POPOUT]
 
 
-def test_the_popout_passes_check_10(tmp_path, trialstream, xcon_root, popout, preproc_root):
+def test_the_popout_passes_check_10(tmp_path, trialstream, xcon_root, popout, xsavefile_root):
     """The pop-out's live blocks (`outcome_grid` online, `behavior_summary` both), on its three
-    simulated sessions: they load, run replayed and streamed, and equal wl-xeval's."""
+    simulated sessions: they load, run replayed and streamed, and equal wl-xgameover's."""
     root = _declare(tmp_path / "xtasks", "popout_live.toml")
     line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout)
     assert line == GateLine(check=10, passed=True, reason=line.reason), line
     assert line.reason == ("popout_search's live blocks (outcome_grid, behavior_summary) ran on 3 simulated "
-                           "sessions replayed and one streamed over loopback, and equal wl-xeval's where the "
+                           "sessions replayed and one streamed over loopback, and equal wl-xgameover's where the "
                            "inputs are the same")
     assert str(line).startswith("check 10 (live analysis): passed: popout_search's live blocks")
 
@@ -176,11 +175,11 @@ def test_a_refused_declaration_fails_with_its_lines(tmp_path, popout):
     assert not line.passed and line.reason.startswith("'Not-A-Name' breaks the name rule: ")
 
 
-def test_a_block_the_live_pc_did_not_run_fails_naming_it(tmp_path, trialstream, xcon_root, popout, preproc_root,
+def test_a_block_the_live_pc_did_not_run_fails_naming_it(tmp_path, trialstream, xcon_root, popout, xsavefile_root,
                                                           monkeypatch):
     """The live runner reading the declaration otherwise than the check (here, refusing it): its
     blocks are not there to compare, and the check says which."""
-    from wl_xeval.declaration import DeclarationError
+    from wl_xgameover.declaration import DeclarationError
 
     from wl_xonline import live
 
@@ -193,7 +192,7 @@ def test_a_block_the_live_pc_did_not_run_fails_naming_it(tmp_path, trialstream, 
     assert not line.passed and line.reason == f"{popout[0]}: live block outcome_grid did not run"
 
 
-def test_a_live_block_that_raises_fails_the_check_naming_it(tmp_path, trialstream, xcon_root, popout, preproc_root):
+def test_a_live_block_that_raises_fails_the_check_naming_it(tmp_path, trialstream, xcon_root, popout, xsavefile_root):
     root = _declare(tmp_path / "x", "failing.toml")
     line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout, registry=REGISTRY)
     assert not line.passed
@@ -201,7 +200,7 @@ def test_a_live_block_that_raises_fails_the_check_naming_it(tmp_path, trialstrea
                            "division by zero")
 
 
-def test_disagreeing_rows_fail_the_check_naming_the_column(tmp_path, trialstream, xcon_root, popout, preproc_root,
+def test_disagreeing_rows_fail_the_check_naming_the_column(tmp_path, trialstream, xcon_root, popout, xsavefile_root,
                                                            monkeypatch):
     """`trial_row` made to lose the condition's value: the check names the column, and the first
     row it differs in."""
@@ -209,28 +208,28 @@ def test_disagreeing_rows_fail_the_check_naming_the_column(tmp_path, trialstream
     real = lines.trial_row
 
     def trial_row(line, *, run_number):
-        return {**real(line, run_number=run_number), "condition": None}
+        return {**real(line, run_number=run_number), "condition": ""}
 
     monkeypatch.setattr(lines, "trial_row", trial_row)
     line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout)
     assert not line.passed
-    assert line.reason.startswith(f"{popout[0]}: the live rows differ from wl-xeval's in column 'condition', first "
-                                  "at row 1 (live None, wl-xeval ")
+    assert line.reason.startswith(f"{popout[0]}: the live rows differ from wl-xgameover's in column 'condition', first "
+                                  "at row 1 (live '', wl-xgameover ")
 
 
-def test_a_column_one_side_lacks_is_named(tmp_path, trialstream, xcon_root, popout, preproc_root, monkeypatch):
-    """A column wl-xeval's rows hold and the live ones do not, and the other way round."""
+def test_a_column_one_side_lacks_is_named(tmp_path, trialstream, xcon_root, popout, xsavefile_root, monkeypatch):
+    """A column wl-xgameover's rows hold and the live ones do not, and the other way round."""
     root = _declare(tmp_path / "x", "popout_live.toml")
-    from wl_xeval import preproc
+    from wl_xgameover import preproc
 
-    for columns, said in (((*[c for c in preproc.TRIAL_COLUMNS if c != "set_size"],), "wl-xeval's rows hold column "
+    for columns, said in (((*[c for c in preproc.TRIAL_COLUMNS if c != "set_size"],), "wl-xgameover's rows hold column "
                                                                                         "'set_size', the live rows "
                                                                                         "do not"),
-                          ((*preproc.TRIAL_COLUMNS, "extra"), "the live rows hold column 'extra', wl-xeval's do "
+                          ((*preproc.TRIAL_COLUMNS, "extra"), "the live rows hold column 'extra', wl-xgameover's do "
                                                               "not")):
         monkeypatch.setattr(lines, "TRIAL_COLUMNS", columns)
         if "extra" in columns:
-            real = gate._lines.trial_row
+            real = lines.trial_row
             monkeypatch.setattr(lines, "trial_row", lambda line, *, run_number, real=real: {
                 **real(line, run_number=run_number), "extra": 1})
         line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout)
@@ -238,24 +237,24 @@ def test_a_column_one_side_lacks_is_named(tmp_path, trialstream, xcon_root, popo
 
 
 def test_disagreeing_numbers_fail_the_check_naming_the_metric(tmp_path, trialstream, xcon_root, popout,
-                                                              preproc_root):
+                                                              xsavefile_root):
     """A live block reading the trial times, which the line does not carry: its metric is named."""
     root = _declare(tmp_path / "x", text=_blocks(("outcome_grid", "online"), ("timed_trials", "online")))
     line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout, registry=REGISTRY)
     assert not line.passed
-    assert line.reason == (f"{popout[0]}: live block timed_trials's metric 'n_timed' differs from wl-xeval's "
-                           "(live 0.0, wl-xeval 3.0)")
+    assert line.reason == (f"{popout[0]}: live block timed_trials's metric 'n_timed' differs from wl-xgameover's "
+                           "(live 0, wl-xgameover 3)")
 
 
 def test_a_table_notes_numbers_or_entry_that_differ_are_named(tmp_path, trialstream, xcon_root, popout,
-                                                               preproc_root, monkeypatch):
+                                                               xsavefile_root, monkeypatch):
     """Metrics equal, and still: a table, the notes, numbers on one side only, or the entry's skip
     reason differing fails the check, naming what differs."""
     root = _declare(tmp_path / "t", text=_blocks(("timed_table", "online")))
-    expected = {"table": f"{popout[0]}: live block timed_table's table 'timed' differs from wl-xeval's",
-                "notes": f"{popout[0]}: live block timed_table's numbers differ from wl-xeval's in 'notes'",
-                "skip": (f"{popout[0]}: live block timed_table's reason differs from wl-xeval's (live '0 timed "
-                         "trials', wl-xeval '3 timed trials')")}
+    expected = {"table": f"{popout[0]}: live block timed_table's table 'timed' differs from wl-xgameover's",
+                "notes": f"{popout[0]}: live block timed_table's numbers differ from wl-xgameover's in 'notes'",
+                "skip": (f"{popout[0]}: live block timed_table's reason differs from wl-xgameover's (live '0 timed "
+                         "trials', wl-xgameover '3 timed trials')")}
     for part, said in expected.items():
         monkeypatch.setattr(TimedTable, "part", part)
         line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout,
@@ -263,25 +262,25 @@ def test_a_table_notes_numbers_or_entry_that_differ_are_named(tmp_path, trialstr
         assert not line.passed and line.reason == said, (part, line.reason)
     root = _declare(tmp_path / "s", text=_blocks(("skips_untimed", "online")))
     line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout, registry=REGISTRY)
-    assert not line.passed and line.reason == f"{popout[0]}: live block skips_untimed gave no numbers, wl-xeval its"
+    assert not line.passed and line.reason == f"{popout[0]}: live block skips_untimed gave no numbers, wl-xgameover its"
 
 
 def test_a_neural_live_block_fails_until_phase_2(tmp_path, popout, monkeypatch):
     """A block needing units marked online, or both: the check says neural live blocks have no
-    source yet, by wl-xeval's refusal and, were that ever to let one through, by its own."""
-    assert NEURAL == "neural live blocks have no source yet (wl-xonline phase 2)"
+    source yet, by wl-xgameover's refusal and, were that ever to let one through, by its own."""
+    assert NEURAL == "neural live blocks have no source yet (this package's phase 2)"
     for when in ("online", "both"):
         root = _declare(tmp_path / when, text=_blocks(("outcome_grid", "online"), ("unit_map", when)))
         line = check_live("popout_search", xtasks_root=root, xcon_root=tmp_path, sessions=popout, registry=REGISTRY)
         assert not line.passed and line.reason.startswith(f"{NEURAL}: tasks/popout_search/analysis.toml: "), line
-        assert "blocks[1].when: no live source carries units (wl-xonline phase 2)" in line.reason
+        assert "blocks[1].when: no live source carries units (" in line.reason
     root = _declare(tmp_path / "offline", text=_blocks(("outcome_grid", "online"), ("unit_map", "offline")))
     line = check_live("popout_search", xtasks_root=root, xcon_root=tmp_path, sessions=popout, registry=REGISTRY)
-    assert NEURAL not in line.reason  # offline, it is wl-xeval's, and this check goes on (to no wl-xcon here)
+    assert NEURAL not in line.reason  # offline, it is wl-xgameover's, and this check goes on (to no wl-xcon here)
 
-    import wl_xeval.declaration
+    import wl_xgameover.declaration
 
-    monkeypatch.setattr(wl_xeval.declaration, "check", lambda *args, **kwargs: [])
+    monkeypatch.setattr(wl_xgameover.declaration, "check", lambda *args, **kwargs: [])
     root = _declare(tmp_path / "through", text=_blocks(("outcome_grid", "online"), ("unit_map", "both")))
     line = check_live("popout_search", xtasks_root=root, xcon_root=tmp_path, sessions=popout, registry=REGISTRY)
     assert not line.passed and line.reason == f"{NEURAL}: unit_map is marked both and needs units"
@@ -290,7 +289,7 @@ def test_a_neural_live_block_fails_until_phase_2(tmp_path, popout, monkeypatch):
     assert not line.passed and line.reason == "reaction_times is marked online, but no live source carries events"
 
 
-def test_an_unreadable_line_fails_the_replay(tmp_path, trialstream, xcon_root, popout, preproc_root):
+def test_an_unreadable_line_fails_the_replay(tmp_path, trialstream, xcon_root, popout, xsavefile_root):
     """A session whose second line lacks a key the live table reads: the replay names it."""
     root = _declare(tmp_path / "x", "popout_live.toml")
     copy = tmp_path / "session"
@@ -319,16 +318,16 @@ def test_what_the_check_cannot_read_is_its_failure(tmp_path, trialstream, xcon_r
 
 def test_a_wl_xcon_without_the_trial_stream_fails_naming_why(tmp_path, popout):
     """The check reads the rig's own framing; a wl-xcon checkout without it fails the check,
-    naming XO-006, never passing it unstreamed."""
+    never passing it unstreamed."""
     root = _declare(tmp_path / "x", "popout_live.toml")
     (tmp_path / "xcon" / "wl_xcon").mkdir(parents=True)
     line = check_live("popout_search", xtasks_root=root, xcon_root=tmp_path / "xcon", sessions=popout)
     assert not line.passed
     assert line.reason == (f"the wl-xcon checkout at {tmp_path / 'xcon'} has no wl_xcon/trialstream.py, the rig's "
-                           "trial stream (on wl-xcon's trial-stream branch until it merges: XO-006)")
+                           "trial stream")
 
 
-def test_the_socket_part_runs_what_arrives(tmp_path, trialstream, xcon_root, popout, preproc_root, monkeypatch):
+def test_the_socket_part_runs_what_arrives(tmp_path, trialstream, xcon_root, popout, xsavefile_root, monkeypatch):
     """Over the socket, a line lost is allowed (the replay holds every line), but nothing
     arriving fails the check, and so does a block failing on what did."""
     root = _declare(tmp_path / "x", "popout_live.toml")
@@ -357,7 +356,7 @@ def test_the_socket_part_runs_what_arrives(tmp_path, trialstream, xcon_root, pop
 
     # A block that fails only on what the socket brought: the replay passes, the socket does not.
     lost.update(first=0, limit=0)
-    from wl_xeval import runner as xeval_runner
+    from wl_xgameover import runner as xgameover_runner
 
     replaying = {"on": True}
     real_run = gate._replay
@@ -369,7 +368,7 @@ def test_the_socket_part_runs_what_arrives(tmp_path, trialstream, xcon_root, pop
         finally:
             replaying["on"] = False
 
-    real_block = xeval_runner.run_block
+    real_block = xgameover_runner.run_block
 
     def run_block(block, task, settings, past):
         entry, numbers, figures = real_block(block, task, settings, past)
@@ -378,11 +377,39 @@ def test_the_socket_part_runs_what_arrives(tmp_path, trialstream, xcon_root, pop
         return entry, numbers, figures
 
     monkeypatch.setattr(gate, "_replay", replay)
-    monkeypatch.setattr(xeval_runner, "run_block", run_block)
+    monkeypatch.setattr(xgameover_runner, "run_block", run_block)
     line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout)
     assert not line.passed
     assert line.reason == (f"live block outcome_grid failed on {popout[0]} streamed over loopback: broken on the "
                            "socket")
+
+
+def test_a_history_marked_live_fails_saying_what_the_live_pc_lacks(tmp_path, popout):
+    root = _declare(tmp_path / "x", text=_blocks(("outcome_grid", "online"), ("behavior_summary", "both"))
+                    + '\n[[blocks]]\nname = "history"\nwhen = "both"\n[blocks.settings]\n'
+                      'series = ["behavior_summary.percent_correct"]\n')
+    line = check_live("popout_search", xtasks_root=root, xcon_root=tmp_path, sessions=popout)
+    assert not line.passed
+    assert line.reason == "history is marked both, but the live PC holds none of the animal's earlier sessions"
+
+
+def test_dots_shown_again_partway_pass_the_check(tmp_path, trialstream, xcon_root, popout, xsavefile_root):
+    """A session with the eye calibration run again in the middle of the task: live and offline hold
+    its dots apart alike, so the rows and the numbers still agree."""
+    root = _declare(tmp_path / "x", "popout_live.toml")
+    folder = tmp_path / "session"
+    shutil.copytree(popout[0], folder)
+    trials, starts = folder / "xcon" / "trials.jsonl", folder / "xcon" / "trial_starts.jsonl"
+    written = [json.loads(line) for line in trials.read_text(encoding="utf-8").splitlines()]
+    dot = {**written[0], "trial_number": 4, "index": -1, "block": None, "condition": None, "interlude": "eye_calibration",
+           "run_in_session": 0, "block_in_session": 0, "trial_in_run": 0, "params": {"dot": 1}, "stimuli": []}
+    start = {**json.loads(starts.read_text(encoding="utf-8").splitlines()[0]), "trial_number": 4,
+             "task": "gaze_calibration"}
+    for path, row in ((trials, dot), (starts, start)):
+        with path.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(row) + "\n")
+    line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=[folder])
+    assert line.passed, line
 
 
 def test_the_check_never_raises(tmp_path, popout, monkeypatch):
@@ -396,7 +423,7 @@ def test_the_check_never_raises(tmp_path, popout, monkeypatch):
     assert line == GateLine(passed=False, reason="the check itself broke: KeyError: 'something'")
 
 
-def test_one_line_per_check(tmp_path, trialstream, xcon_root, popout, preproc_root, capsys):
+def test_one_line_per_check(tmp_path, trialstream, xcon_root, popout, xsavefile_root, capsys):
     """`wlxo check` prints exactly one line, and exits 0 on a pass and 1 on a fail."""
     root = _declare(tmp_path / "x", "popout_live.toml")
     argv = ["check", "popout_search", "--xtasks", str(root), "--xcon", str(xcon_root), "--sessions",

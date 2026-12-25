@@ -1,4 +1,4 @@
-# A block needing the strobed events, marked to run live too, which wl-xeval's check refuses.
+# A block needing the strobed events, marked to run live too, which wl-xgameover's check refuses.
 format = 1
 task = "popout_search"
 title = "Reaction times, live and after"

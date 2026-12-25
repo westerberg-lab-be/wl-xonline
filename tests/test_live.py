@@ -1,7 +1,7 @@
-"""Each task's live blocks (`wl_xonline/live.py`): wl-xeval's own blocks, from the task's
+"""Each task's live blocks (`wl_xonline/live.py`): wl-xgameover's own blocks, from the task's
 declaration, on the trials seen so far, **giving the offline numbers on the same rows**.
 
-The lines are the session records wl-xeval's tests copied from wl-xcon (`xeval_sessions`), framed
+The lines are the session records wl-xgameover's tests copied from wl-xcon (`xgameover_sessions`), framed
 here by hand as the rig frames them, so these run against wl-xcon's `main`. The declarations are
 `tests/fixtures/declarations/`, each placed in a wl-xtasks tree of the test's own under the task's
 name.
@@ -20,16 +20,16 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, ConfigDict
-from wl_xeval import runner as xeval_runner
-from wl_xeval.blocks import BLOCKS, BlockResult, Metric
-from wl_xeval.past import Past
-from wl_xeval.preproc import read_rig_session
+from wl_xgameover import runner as xgameover_runner
+from wl_xgameover.blocks import BLOCKS, BlockResult, Metric
+from wl_xgameover.past import Past
+from wl_xgameover.preproc import read_rig_session
 
 from wl_xonline import live
-from wl_xonline.live import LiveRunner
+from wl_xonline.live import RECENT_TRIALS, LiveRunner
 from wl_xonline.stream import Envelope, Frame
 from wl_xonline.tracker import Tracker
-from wl_xonline.views import FigureRef
+from wl_xonline.views import FigureRef, RecentTrial
 
 ROOT = Path(__file__).resolve().parents[1]
 DECLARATIONS = Path(__file__).resolve().parent / "fixtures" / "declarations"
@@ -140,34 +140,34 @@ def _block(view, name: str):
 
 @pytest.fixture
 def spy(monkeypatch):
-    """The name of each block wl-xeval's `run_block` was called with, in order."""
+    """The name of each block wl-xgameover's `run_block` was called with, in order."""
     called: list[str] = []
-    real = xeval_runner.run_block
+    real = xgameover_runner.run_block
 
     def run_block(block, task, settings, past):
         called.append(block.name)
         return real(block, task, settings, past)
 
-    monkeypatch.setattr(xeval_runner, "run_block", run_block)
+    monkeypatch.setattr(xgameover_runner, "run_block", run_block)
     return called
 
 
-def test_only_online_and_both_blocks_run_live(tmp_path, xeval_sessions, spy):
+def test_only_online_and_both_blocks_run_live(tmp_path, xgameover_sessions, spy):
     root = _place(tmp_path, "popout_search", "each_when.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=3, tracker=tracker, registry=REGISTRY)
-    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    _feed(runner, tracker, _lines(xgameover_sessions[POPOUT]), task="popout_search")
     assert spy == ["outcome_grid", "behavior_summary"]
     view = _view(runner, "popout_search")
     assert [block.entry.name for block in view.blocks] == ["outcome_grid", "behavior_summary"]
     assert all(block.entry.status == "ran" for block in view.blocks)
 
 
-def test_the_live_numbers_equal_the_offline_numbers_on_the_same_rows(tmp_path, xeval_sessions, preproc_root):
-    """After a session's last line, each live block's entry and numbers are `run_block`'s on wl-xeval's
+def test_the_live_numbers_equal_the_offline_numbers_on_the_same_rows(tmp_path, xgameover_sessions, xsavefile_root):
+    """After a session's last line, each live block's entry and numbers are `run_block`'s on wl-xgameover's
     own rig-record slice of the same folder: on the pop-out's session, and on every other copied."""
-    assert POPOUT in xeval_sessions
-    for name, folder in xeval_sessions.items():
+    assert POPOUT in xgameover_sessions
+    for name, folder in xgameover_sessions.items():
         lines = _lines(folder)
         offline = read_rig_session(folder, lines[0]["subject"], identifier="offline")
         (task,) = offline.tasks()
@@ -179,7 +179,7 @@ def test_the_live_numbers_equal_the_offline_numbers_on_the_same_rows(tmp_path, x
         assert view.trials_seen == len(lines)
         assert [block.entry.name for block in view.blocks] == ["outcome_grid", "behavior_summary"], name
         for block in view.blocks:
-            entry, numbers, figures = xeval_runner.run_block(BLOCKS[block.entry.name], offline.for_task(task), {},
+            entry, numbers, figures = xgameover_runner.run_block(BLOCKS[block.entry.name], offline.for_task(task), {},
                                                              Past.empty())
             assert entry.status == "ran", (name, entry)
             assert block.entry == entry, name
@@ -190,12 +190,12 @@ def test_the_live_numbers_equal_the_offline_numbers_on_the_same_rows(tmp_path, x
             assert block.figures, name
 
 
-def test_numbers_build_up_trial_by_trial(tmp_path, xeval_sessions):
+def test_numbers_build_up_trial_by_trial(tmp_path, xgameover_sessions):
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker)
     seq = 0
-    for k, line in enumerate(_lines(xeval_sessions[FUZZ])[:30], start=1):
+    for k, line in enumerate(_lines(xgameover_sessions[FUZZ])[:30], start=1):
         seq = _feed(runner, tracker, [line], task="fuzzed", seq=seq)
         view = _view(runner, "fuzzed")
         assert view.trials_seen == k
@@ -203,13 +203,13 @@ def test_numbers_build_up_trial_by_trial(tmp_path, xeval_sessions):
         assert _block(view, "behavior_summary").numbers.metrics["n_trials"] == k
 
 
-def test_every_trials_is_honored(tmp_path, xeval_sessions, spy):
+def test_every_trials_is_honored(tmp_path, xgameover_sessions, spy):
     """`every_trials=10` and 25 lines, each refresh due: two runs, the last on 20 lines, while the
     view counts 25; the session's end runs the last 5."""
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=10, tracker=tracker, refresh_s=0)
-    _feed(runner, tracker, _lines(xeval_sessions[FUZZ])[:25], task="fuzzed", end=False, refresh=True)
+    _feed(runner, tracker, _lines(xgameover_sessions[FUZZ])[:25], task="fuzzed", end=False, refresh=True)
     assert spy == ["outcome_grid", "behavior_summary"] * 2
     view = _view(runner, "fuzzed")
     assert view.trials_seen == 25
@@ -238,26 +238,26 @@ def test_refresh_s_is_a_number_of_seconds_from_zero(tmp_path):
 
 @pytest.fixture
 def sizes(monkeypatch):
-    """How many trials each of wl-xeval's `run_block` calls was handed, in order."""
+    """How many trials each of wl-xgameover's `run_block` calls was handed, in order."""
     handed: list[int] = []
-    real = xeval_runner.run_block
+    real = xgameover_runner.run_block
 
     def run_block(block, task, settings, past):
         handed.append(len(task.trials))
         return real(block, task, settings, past)
 
-    monkeypatch.setattr(xeval_runner, "run_block", run_block)
+    monkeypatch.setattr(xgameover_runner, "run_block", run_block)
     return handed
 
 
-def test_no_block_runs_between_refreshes(tmp_path, xeval_sessions, sizes):
+def test_no_block_runs_between_refreshes(tmp_path, xgameover_sessions, sizes):
     """`add` never runs a block, however many lines arrive; a refresh runs them at most once every
     `refresh_s` on the runner's clock, and the view counts every line in between."""
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     clock = Clock()
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker, refresh_s=5.0, clock=clock)
-    lines = _lines(xeval_sessions[FUZZ])
+    lines = _lines(xgameover_sessions[FUZZ])
     _feed(runner, tracker, lines[:30], task="fuzzed", end=False)
     assert sizes == []
     assert _view(runner, "fuzzed").trials_seen == 30 and _view(runner, "fuzzed").blocks == []
@@ -285,15 +285,15 @@ def test_no_block_runs_between_refreshes(tmp_path, xeval_sessions, sizes):
     assert runner.refresh() is True and sizes[-2:] == [63, 63]  # a refresh that ran nothing is not one
 
 
-def test_the_views_after_a_refresh_equal_a_full_rebuild(tmp_path, xeval_sessions):
+def test_the_views_after_a_refresh_equal_a_full_rebuild(tmp_path, xgameover_sessions):
     """After each refresh along a stream fed a line a second, the views equal those of a new runner
     handed the same lines and run once: the rows kept between refreshes lose none and add none.
     The stream holds a resume (a second publisher) and a second task."""
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     _place(root, "popout_search", "popout_live.toml")
-    fuzz = _lines(xeval_sessions[FUZZ])
-    popout = [{**line, "trial_number": 59 + number, "run": 1, "run_in_session": 2}
-              for number, line in enumerate(_lines(xeval_sessions[POPOUT]), start=1)]
+    fuzz = _lines(xgameover_sessions[FUZZ])
+    popout = [{**line, "subject": "A", "trial_number": 59 + number, "run": 1, "run_in_session": 2}
+              for number, line in enumerate(_lines(xgameover_sessions[POPOUT]), start=1)]
     stream = ([(line, "fuzzed", PUB_A) for line in fuzz[:40]] + [(line, "fuzzed", PUB_B) for line in fuzz[40:59]]
               + [(line, "popout_search", PUB_B) for line in popout])
 
@@ -327,14 +327,14 @@ def test_the_views_after_a_refresh_equal_a_full_rebuild(tmp_path, xeval_sessions
     assert counts == {"fuzzed": 59, "popout_search": 3}
 
 
-def test_a_sessions_end_forces_a_final_refresh(tmp_path, xeval_sessions, sizes):
+def test_a_sessions_end_forces_a_final_refresh(tmp_path, xgameover_sessions, sizes):
     """A refresh not yet due: the first line of another session runs the last one's blocks on all
     its lines before it is left, and `finish` runs the current one's, due or not."""
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     clock = Clock()
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=10, tracker=tracker, refresh_s=5.0, clock=clock)
-    lines = _lines(xeval_sessions[FUZZ])
+    lines = _lines(xgameover_sessions[FUZZ])
     seq = _feed(runner, tracker, lines[:10], task="fuzzed", end=False, refresh=True)
     seq = _feed(runner, tracker, lines[10:17], task="fuzzed", seq=seq, end=False, refresh=True)
     assert sizes == [10, 10]  # one refresh, at the 10th line; the clock has not moved since
@@ -351,11 +351,11 @@ def test_a_sessions_end_forces_a_final_refresh(tmp_path, xeval_sessions, sizes):
     assert view.trials_seen == 18 and _block(view, "outcome_grid").numbers.metrics["n_trials"] == 17
 
 
-def test_a_failing_block_fails_alone(tmp_path, xeval_sessions):
+def test_a_failing_block_fails_alone(tmp_path, xgameover_sessions):
     root = _place(tmp_path, "popout_search", "failing.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
-    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    _feed(runner, tracker, _lines(xgameover_sessions[POPOUT]), task="popout_search")
     view = _view(runner, "popout_search")
     failed = _block(view, "divides_by_zero")
     assert failed.entry.status == "failed"
@@ -364,38 +364,38 @@ def test_a_failing_block_fails_alone(tmp_path, xeval_sessions):
     assert grid.entry.status == "ran" and grid.numbers.metrics["n_trials"] == 3
 
 
-def test_a_live_block_is_handed_an_empty_past(tmp_path, xeval_sessions):
+def test_a_live_block_is_handed_an_empty_past(tmp_path, xgameover_sessions):
     """A live view compares with no earlier session: the past each block is handed holds none."""
     root = _place(tmp_path, "popout_search", "events_both.toml")
     path = root / "tasks" / "popout_search" / "analysis.toml"
     path.write_text(path.read_text(encoding="utf-8").replace('"reaction_times"', '"past_reader"'), encoding="utf-8")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
-    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    _feed(runner, tracker, _lines(xgameover_sessions[POPOUT]), task="popout_search")
     (block,) = _view(runner, "popout_search").blocks
     assert (block.entry.status, block.numbers.metrics) == ("ran", {"n": 0})
 
 
-def test_a_block_needing_events_is_said_not_run(tmp_path, xeval_sessions, spy, monkeypatch):
-    """`reaction_times` marked `both`: wl-xeval's check refuses the declaration, so the task says
+def test_a_block_needing_events_is_said_not_run(tmp_path, xgameover_sessions, spy, monkeypatch):
+    """`reaction_times` marked `both`: wl-xgameover's check refuses the declaration, so the task says
     so and runs nothing; and were the check ever to let it through, it is skipped live, saying no
     live source carries events, never failed and never run."""
     root = _place(tmp_path, "popout_search", "events_both.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
-    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    _feed(runner, tracker, _lines(xgameover_sessions[POPOUT]), task="popout_search")
     view = _view(runner, "popout_search")
     (label,) = view.labels
     assert label.kind == "declaration_refused"
-    assert "blocks[0].when: no live source carries events (wl-xonline phase 2)" in label.text
+    assert "blocks[0].when: no live source carries events (" in label.text
     assert view.blocks == [] and spy == []
 
-    import wl_xeval.declaration
+    import wl_xgameover.declaration
 
-    monkeypatch.setattr(wl_xeval.declaration, "check", lambda *args, **kwargs: [])
+    monkeypatch.setattr(wl_xgameover.declaration, "check", lambda *args, **kwargs: [])
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker, registry=REGISTRY)
-    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="popout_search")
+    _feed(runner, tracker, _lines(xgameover_sessions[POPOUT]), task="popout_search")
     view = _view(runner, "popout_search")
     assert view.labels == []
     (block,) = view.blocks
@@ -404,7 +404,7 @@ def test_a_block_needing_events_is_said_not_run(tmp_path, xeval_sessions, spy, m
     assert block.numbers is None and block.figures == [] and spy == []
 
 
-def test_a_task_without_live_blocks_says_so(tmp_path, xeval_sessions, spy):
+def test_a_task_without_live_blocks_says_so(tmp_path, xgameover_sessions, spy):
     """No declaration, a refused one (its lines said), and one marking nothing live: each said on
     its task's view, and no block run, while the session's other task runs."""
     _place(tmp_path, "refused_task", "refused.toml")
@@ -416,7 +416,7 @@ def test_a_task_without_live_blocks_says_so(tmp_path, xeval_sessions, spy):
     (tmp_path / "tasks" / "folder_task" / "analysis.toml").mkdir(parents=True)
     tracker = Tracker()
     runner = LiveRunner(tmp_path, every_trials=1, tracker=tracker)
-    line = _lines(xeval_sessions[POPOUT])[0]
+    line = _lines(xgameover_sessions[POPOUT])[0]
     tasks = ("missing_task", "refused_task", "offline_task", "unreadable_task", "folder_task", "Not-A-Name", "",
              "popout_search")
     seq = 0
@@ -451,19 +451,19 @@ def test_a_task_without_live_blocks_says_so(tmp_path, xeval_sessions, spy):
     assert said["popout_search"] == [] and len(views["popout_search"].blocks) == 2
 
 
-def test_a_task_recorded_by_its_path_reads_its_declared_name(tmp_path, xeval_sessions):
+def test_a_task_recorded_by_its_path_reads_its_declared_name(tmp_path, xgameover_sessions):
     """A run recorded before the paradigm build names its task by the file's path: its stem is the
-    declared name, as wl-xeval reads it."""
+    declared name, as wl-xgameover reads it."""
     root = _place(tmp_path, "popout_search", "popout_live.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker)
-    _feed(runner, tracker, _lines(xeval_sessions[POPOUT]), task="/placeholder-root/tasks/popout_search.py")
+    _feed(runner, tracker, _lines(xgameover_sessions[POPOUT]), task="/placeholder-root/tasks/popout_search.py")
     (view,) = runner.snapshot()[1]
     assert view.task == "popout_search" and view.trials_seen == 3
     assert _block(view, "outcome_grid").figures[0].href == "/views/popout_search/outcome_grid/grid.png"
 
 
-def test_a_second_task_gets_its_own_blocks(tmp_path, xeval_sessions):
+def test_a_second_task_gets_its_own_blocks(tmp_path, xgameover_sessions):
     """Two tasks in one session: each its own declaration, blocks and counts, and more lines of one
     leave the other's as they were."""
     _place(tmp_path, "fuzzed", "offline_only.toml")
@@ -474,9 +474,9 @@ def test_a_second_task_gets_its_own_blocks(tmp_path, xeval_sessions):
     _place(tmp_path, "popout_search", "each_when.toml")
     tracker = Tracker()
     runner = LiveRunner(tmp_path, every_trials=1, tracker=tracker, registry=REGISTRY)
-    fuzz = _lines(xeval_sessions[FUZZ])
-    popout = [{**line, "trial_number": 10 + number, "run": 1, "run_in_session": 2}
-              for number, line in enumerate(_lines(xeval_sessions[POPOUT]), start=1)]
+    fuzz = _lines(xgameover_sessions[FUZZ])
+    popout = [{**line, "subject": "A", "trial_number": 10 + number, "run": 1, "run_in_session": 2}
+              for number, line in enumerate(_lines(xgameover_sessions[POPOUT]), start=1)]
     seq = _feed(runner, tracker, fuzz[:10], task="fuzzed")
     seq = _feed(runner, tracker, popout, task="popout_search", seq=seq)
     first, second = runner.snapshot()[1]
@@ -495,7 +495,7 @@ def test_a_second_task_gets_its_own_blocks(tmp_path, xeval_sessions):
     assert _block(second, "outcome_grid").numbers.metrics["n_trials"] == 3
 
 
-def test_the_declaration_is_read_once_per_session_and_task(tmp_path, xeval_sessions, monkeypatch):
+def test_the_declaration_is_read_once_per_session_and_task(tmp_path, xgameover_sessions, monkeypatch):
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     read: list[Path] = []
     real = live.load
@@ -507,7 +507,7 @@ def test_the_declaration_is_read_once_per_session_and_task(tmp_path, xeval_sessi
     monkeypatch.setattr(live, "load", load)
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker)
-    lines = _lines(xeval_sessions[FUZZ])
+    lines = _lines(xgameover_sessions[FUZZ])
     seq = _feed(runner, tracker, lines[:5], task="fuzzed")
     version = _view(runner, "fuzzed").declaration_version
     _place(root, "fuzzed", "failing.toml")  # changed on disk mid-session: not read again
@@ -522,12 +522,12 @@ def test_the_declaration_is_read_once_per_session_and_task(tmp_path, xeval_sessi
     assert [label.kind for label in views[0].labels] == ["declaration_refused"]
 
 
-def test_a_resume_continues_the_counts_and_says_the_stream_restarted(tmp_path, xeval_sessions):
+def test_a_resume_continues_the_counts_and_says_the_stream_restarted(tmp_path, xgameover_sessions):
     """Lines 1-20 from publisher A, 21-40 from B, one session: one count of 40, one restart."""
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker)
-    lines = _lines(xeval_sessions[FUZZ])[:40]
+    lines = _lines(xgameover_sessions[FUZZ])[:40]
     _feed(runner, tracker, lines[:20], task="fuzzed", publisher=PUB_A)
     _feed(runner, tracker, lines[20:], task="fuzzed", publisher=PUB_B)
     view = _view(runner, "fuzzed")
@@ -538,11 +538,11 @@ def test_a_resume_continues_the_counts_and_says_the_stream_restarted(tmp_path, x
         assert [(label.count, label.text) for label in restarts] == [(1, "the rig's stream restarted")]
 
 
-def test_every_block_carries_rig_scored(tmp_path, xeval_sessions):
+def test_every_block_carries_rig_scored(tmp_path, xgameover_sessions):
     """`rig_scored` on every block, a late join where the first line seen came late, and a demo
     where the rig says so; the session's subject and demo said."""
     root = _place(tmp_path, "fuzzed", "popout_live.toml")
-    lines = _lines(xeval_sessions[FUZZ])
+    lines = _lines(xgameover_sessions[FUZZ])
 
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker)
@@ -565,12 +565,12 @@ def test_every_block_carries_rig_scored(tmp_path, xeval_sessions):
         assert block.numbers.metrics["n_trials"] == 4
 
 
-def test_what_is_kept_is_bounded_by_sessions(tmp_path, xeval_sessions):
+def test_what_is_kept_is_bounded_by_sessions(tmp_path, xgameover_sessions):
     """The tracker and the runner keep the `sessions` sessions seen most recently: an older one is
     forgotten, and seen again starts again from its next line, said as a late join; a publisher no
     kept session last heard from is forgotten with it, so no gap is read against its old `seq`.
     Kept, the same lines continue the counts and a gap is said."""
-    lines = _lines(xeval_sessions[POPOUT])
+    lines = _lines(xgameover_sessions[POPOUT])
     publishers = ["a1b2c3d4e5f60718", "0f1e2d3c4b5a6978", "1111222233334444", "5555666677778888"]
     for keep, forgotten in ((2, True), (8, False)):
         root = _place(tmp_path / str(keep), "popout_search", "popout_live.toml")
@@ -589,17 +589,17 @@ def test_what_is_kept_is_bounded_by_sessions(tmp_path, xeval_sessions):
         assert ("dropped" in [label.kind for label in tracker.labels("s-d")]) is not forgotten, keep
 
 
-def test_a_figure_is_held_for_the_current_session_alone(tmp_path, xeval_sessions):
+def test_a_figure_is_held_for_the_current_session_alone(tmp_path, xgameover_sessions):
     """`figure` names a figure of the current session's task as last drawn, with its key; another
     session's line lets the earlier session's figures go, and they are not found on its return
     until its blocks draw again."""
     root = _place(tmp_path, "popout_search", "popout_live.toml")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=3, tracker=tracker)
-    lines = _lines(xeval_sessions[POPOUT])
+    lines = _lines(xgameover_sessions[POPOUT])
     _feed(runner, tracker, lines, task="popout_search")
     key, figure = runner.figure("popout_search", "outcome_grid", "grid")
-    assert key == (SESSION, "popout_search", "outcome_grid", "grid", 3)
+    assert key == (SESSION, "reference", "popout_search", "outcome_grid", "grid", 3)
     assert figure.name == "grid" and figure.figure is not None
     assert runner.figure("popout_search", "outcome_grid", "nothing") is None
     assert runner.figure("popout_search", "behavior_summary", "grid") is None
@@ -623,6 +623,244 @@ def test_sessions_is_a_whole_number_from_one(tmp_path):
 
 def test_nothing_is_said_before_a_line():
     assert LiveRunner(Path("/nonexistent"), every_trials=1, tracker=Tracker()).snapshot() == (None, [])
+
+
+# --- What is unknown stays unknown; what is not the task's is in no count ------------------------
+
+
+def _renumbered(lines, start: int = 1) -> list[dict]:
+    return [{**line, "trial_number": number} for number, line in enumerate(lines, start=start)]
+
+
+def _dot(trial: int, run: int = 0, **keys) -> dict:
+    """A dot of the eye calibration shown again partway through run `run`, as wl-xcon writes it: its
+    index -1, its block and condition null, its places in the run 0, its fluid real."""
+    return {"trial_number": trial, "index": -1, "run": run, "run_in_session": 0, "block_in_session": 0, "block": None,
+            "condition": None, "outcome": "correct", "trial_kind": None, "stepped": None, "fluid_ml": 0.25,
+            "shaping": None, "eased": [], "params": {"dot": trial}, "stimuli": None, "subject": "A",
+            "interlude": "eye_calibration", "rig_rt_s": 0.4, **keys}
+
+
+STATS = """format = 1
+task = "popout_search"
+title = "A test declaration"
+designed_by = ["builder"]
+
+[[blocks]]
+name = "behavior_summary"
+when = "both"
+
+[[blocks]]
+name = "session_stats"
+when = "both"
+"""
+
+
+def _declared(root: Path, text: str = STATS, task: str = "popout_search") -> Path:
+    path = root / "tasks" / task / "analysis.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return root
+
+
+def _runner(root: Path) -> tuple[LiveRunner, Tracker]:
+    tracker = Tracker()
+    return LiveRunner(root, every_trials=1, tracker=tracker), tracker
+
+
+def test_calibration_dots_shown_again_are_in_no_count_of_the_task(tmp_path, xgameover_sessions):
+    """The dots come under the calibration's name, in the task's run (their own `run_in_session` is
+    0). They make no task of their own and are no trial of the task's; its numbers are those without
+    them, and only their fluid is held, apart, with the run they interrupted."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    runner, tracker = _runner(_declared(tmp_path / "with"))
+    seq = _feed(runner, tracker, [{**lines[0], "trial_number": 1}], task="popout_search")
+    seq = _feed(runner, tracker, [_dot(2, subject="REFERENCE"), _dot(3, subject="REFERENCE")], task="gaze_calibration", seq=seq)
+    _feed(runner, tracker, _renumbered(lines[1:], 4), task="popout_search", seq=seq)
+    (view,) = runner.snapshot()[1]
+    assert (view.task, view.trials_seen, view.calibration_trials, view.uncounted_trials) == ("popout_search", 3, 2, 0)
+    assert [trial.trial_number for trial in view.recent] == [1, 4, 5]
+
+    plain, tracker = _runner(_declared(tmp_path / "without"))
+    _feed(plain, tracker, lines, task="popout_search")
+    without = _view(plain, "popout_search")
+    for name in ("percent_correct", "n_trials", "n_scored"):
+        assert (_block(view, "behavior_summary").numbers.metrics[name]
+                == _block(without, "behavior_summary").numbers.metrics[name]), name
+    stats, bare = _block(view, "session_stats").numbers, _block(without, "session_stats").numbers
+    assert stats.metrics["total_trials"] == 3 and stats.metrics["n_runs"] == 1
+    assert stats.metrics["fluid_trials_ml"] == bare.metrics["fluid_trials_ml"]
+    assert any("2 trials of eye-calibration dots shown again partway are in no count here" in note
+               for note in stats.notes), stats.notes
+    # What the stream does not carry (the console's rewards) leaves the whole fluid not known.
+    assert stats.metrics["fluid_commanded_ml"] is None and stats.metrics["fluid_manual_ml"] is None
+
+
+def test_a_dot_seen_before_its_run_waits_for_the_runs_task(tmp_path, xgameover_sessions):
+    """A live PC that joined among the dots knows which run they interrupted, not yet its task: they
+    are held until a trial of that run names it, and are nobody's until then."""
+    runner, tracker = _runner(_declared(tmp_path))
+    seq = _feed(runner, tracker, [_dot(1)], task="gaze_calibration")
+    assert runner.snapshot()[1] == [] and runner.snapshot()[0].subject == "A"
+    lines = [{**line, "subject": "A"} for line in _renumbered(_lines(xgameover_sessions[POPOUT]), 2)]
+    _feed(runner, tracker, lines, task="popout_search", seq=seq)
+    (view,) = runner.snapshot()[1]
+    assert (view.task, view.trials_seen, view.calibration_trials) == ("popout_search", 3, 1)
+
+
+def test_the_calibration_block_of_a_session_is_a_task_of_its_own(tmp_path):
+    """The session-start block is a run of its own, its lines no interlude's: counted as any task's."""
+    runner, tracker = _runner(tmp_path)
+    line = _dot(1, run_in_session=1, block="b", condition="")
+    del line["interlude"]
+    _feed(runner, tracker, [line], task="gaze_calibration")
+    (view,) = runner.snapshot()[1]
+    assert (view.task, view.trials_seen, view.calibration_trials) == ("gaze_calibration", 1, 0)
+
+
+def test_a_trial_another_animal_ended_counts_for_neither_and_one_it_left_is_its_own(tmp_path, xgameover_sessions):
+    lines = _lines(xgameover_sessions[POPOUT])
+    lines[1]["outcome"], lines[2]["outcome"] = "animal_changed", "left"
+    runner, tracker = _runner(_declared(tmp_path))
+    _feed(runner, tracker, lines, task="popout_search")
+    view = _view(runner, "popout_search")
+    assert (view.trials_seen, view.uncounted_trials) == (2, 1)
+    assert [(trial.trial_number, trial.outcome) for trial in view.recent] == [(1, lines[0]["outcome"]), (3, "left")]
+    numbers = _block(view, "behavior_summary").numbers
+    assert numbers.metrics["n_trials"] == 2 and numbers.metrics["n_answered"] == 1
+
+
+def test_a_task_with_no_trial_of_its_own_runs_no_block(tmp_path, xgameover_sessions, spy):
+    """As wl-xgameover's `no_trials`: no block is run on nothing, so none says 0."""
+    runner, tracker = _runner(_declared(tmp_path))
+    line = {**_lines(xgameover_sessions[POPOUT])[0], "outcome": "animal_changed"}
+    _feed(runner, tracker, [line], task="popout_search")
+    view = _view(runner, "popout_search")
+    assert spy == [] and view.blocks == [] and (view.trials_seen, view.uncounted_trials) == (0, 1)
+
+
+def test_a_trial_the_rig_did_not_score_is_seen_and_not_scored(tmp_path, xgameover_sessions):
+    lines = _lines(xgameover_sessions[POPOUT])
+    lines[1]["outcome"] = None
+    runner, tracker = _runner(_declared(tmp_path))
+    _feed(runner, tracker, lines, task="popout_search")
+    view = _view(runner, "popout_search")
+    assert view.trials_seen == 3 and view.recent[1].outcome is None
+    numbers = _block(view, "behavior_summary").numbers
+    assert (numbers.metrics["n_trials"], numbers.metrics["n_scored"]) == (3, 2)
+    assert "None" not in json.dumps(numbers.tables)
+
+
+def test_another_animal_in_a_session_gets_its_own_counts(tmp_path, xgameover_sessions):
+    """The view is of the animal on the last line, and of its trials alone: another's are never
+    added to them, and back, its own counts go on. `Ziggy` and `ziggy` are one animal (wl-xcon's ID
+    rule)."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    runner, tracker = _runner(_declared(tmp_path))
+
+    def feed(subject: str, start: int, seq: int, of=lines) -> int:
+        return _feed(runner, tracker, [{**line, "subject": subject} for line in _renumbered(of, start)],
+                     task="popout_search", seq=seq)
+
+    seq = feed("Ziggy", 1, 0)
+    assert [label.kind for label in tracker.labels(SESSION)] == ["rig_scored"]
+    seq = feed("bowie", 4, seq, lines[:2])
+    info, (view,) = runner.snapshot()
+    assert (info.subject, view.trials_seen) == ("bowie", 2)
+    assert _block(view, "behavior_summary").numbers.metrics["n_trials"] == 2
+    (said,) = [label for label in tracker.labels(SESSION) if label.kind == "another_animal"]
+    assert (said.count, said.trials) == (1, (4,))
+    assert said.text == "another animal from trial 4: only the trials of the animal named are counted"
+    feed("ziggy", 6, seq, lines[:1])
+    info, (view,) = runner.snapshot()
+    assert (info.subject, view.trials_seen) == ("ziggy", 4)
+    assert _block(view, "behavior_summary").numbers.metrics["n_trials"] == 4
+    (said,) = [label for label in tracker.labels(SESSION) if label.kind == "another_animal"]
+    assert (said.count, said.trials) == (2, (4, 6))
+    assert said.text == ("the animal changed 2 times, at trials 4, 6: only the trials of the animal named are counted")
+
+
+def test_a_line_naming_no_animal_is_no_one_animals_trial(tmp_path, xgameover_sessions):
+    """In a session whose lines name an animal, a line that names none could be anyone's: it is
+    counted unreadable, and in no animal's numbers, which are then the least they can be."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    lines[1]["subject"] = None
+    runner, tracker = _runner(_declared(tmp_path))
+    _feed(runner, tracker, lines, task="popout_search")
+    info, (view,) = runner.snapshot()
+    assert info.subject == lines[0]["subject"] and view.trials_seen == 2 and view.partial is True
+    assert [label.text for label in tracker.labels(SESSION) if label.kind == "unreadable"] == [
+        "unreadable: a line that names no animal, in a session whose others do"]
+
+
+def test_counts_are_marked_partial_while_a_trial_may_be_missing(tmp_path, xgameover_sessions):
+    """`partial`, on the task and on each block: a trial of the session may not have been seen, so
+    every count is the least it can be. False only when every line was seen and read."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    root = _declared(tmp_path)
+
+    def partial(feed) -> set:
+        runner, tracker = _runner(root)
+        feed(runner, tracker)
+        view = _view(runner, "popout_search")
+        return {view.partial, *(block.partial for block in view.blocks)}
+
+    assert partial(lambda *run: _feed(*run, lines, task="popout_search")) == {False}
+    assert partial(lambda *run: _feed(*run, lines[1:], task="popout_search")) == {True}  # joined late
+
+    def lost(*run):
+        _feed(*run, lines[:1], task="popout_search")
+        _feed(*run, lines[2:], task="popout_search", seq=2)
+
+    def resumed(*run):
+        _feed(*run, lines[:1], task="popout_search")
+        _feed(*run, lines[1:], task="popout_search", publisher=PUB_B)
+
+    assert partial(lost) == {True}
+    assert partial(resumed) == {False}  # a restart alone loses nothing
+
+
+def test_the_last_trials_show_the_rigs_own_reaction_time(tmp_path, xgameover_sessions):
+    """Each of the last trials with the rig's outcome and its own estimate of the reaction time:
+    null where the line has none, never 0; the last `RECENT_TRIALS`, whatever the task declares."""
+    lines = [dict(line) for line in _lines(xgameover_sessions[FUZZ])]
+    assert len(lines) > RECENT_TRIALS
+    for line in lines:
+        line.pop("rig_rt_s", None)
+    lines[-1]["rig_rt_s"], lines[-3]["rig_rt_s"] = 0.2, None
+    runner, tracker = _runner(tmp_path)
+    _feed(runner, tracker, lines, task="fuzzed")
+    view = _view(runner, "fuzzed")
+    assert len(view.recent) == RECENT_TRIALS == 50
+    assert [trial.trial_number for trial in view.recent] == [line["trial_number"] for line in lines[-50:]]
+    assert view.recent[-1] == RecentTrial(trial_number=lines[-1]["trial_number"], condition=lines[-1]["condition"],
+                                          outcome=lines[-1]["outcome"], rig_rt_s=0.2)
+    assert all(trial.rig_rt_s is None for trial in view.recent[:-1])
+
+
+def test_a_history_is_not_run_live(tmp_path, xgameover_sessions):
+    """The live PC holds none of the animal's earlier sessions, so a history would say this is its
+    first: it is skipped, saying so."""
+    text = STATS + '\n[[blocks]]\nname = "history"\nwhen = "both"\n[blocks.settings]\n' \
+                   'series = ["behavior_summary.percent_correct"]\n'
+    runner, tracker = _runner(_declared(tmp_path, text))
+    _feed(runner, tracker, _lines(xgameover_sessions[POPOUT]), task="popout_search")
+    block = _block(_view(runner, "popout_search"), "history")
+    assert (block.entry.status, block.entry.reason) == (
+        "skipped", "the live PC holds none of the animal's earlier sessions")
+    assert block.numbers is None and block.figures == []
+
+
+def test_another_animals_figure_is_never_served_for_this_ones(tmp_path, xgameover_sessions):
+    """Two animals with as many trials each: the keys differ, so a figure held for one is drawn again
+    for the other."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    runner, tracker = _runner(_place(tmp_path, "popout_search", "popout_live.toml"))
+    seq = _feed(runner, tracker, [{**line, "subject": "one"} for line in lines], task="popout_search")
+    first, _ = runner.figure("popout_search", "outcome_grid", "grid")
+    _feed(runner, tracker, [{**line, "subject": "two"} for line in _renumbered(lines, 4)], task="popout_search", seq=seq)
+    second, _ = runner.figure("popout_search", "outcome_grid", "grid")
+    assert first != second and (first[1], second[1], first[-1], second[-1]) == ("one", "two", 3, 3)
 
 
 #: What a module may compute: counters of lines and labels, and sequence arithmetic, which is

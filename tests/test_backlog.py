@@ -10,7 +10,7 @@ link, and something said about what it waits on. Nothing else may sit in a secti
 
 Copied from wl-xcon's `tests/test_backlog.py` at its `main` commit
 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8, with the ID prefix `XO-` for `XC-` and one change, as
-wl-xeval's copy makes it: an empty backlog has no highest ID, so the counter is compared with 0
+wl-xgameover's copy makes it: an empty backlog has no highest ID, so the counter is compared with 0
 (`max(..., default=0)`).
 
 The file maps to no module, so the mutation gate selects nothing for it; each check below was

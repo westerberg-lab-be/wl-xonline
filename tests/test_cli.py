@@ -175,7 +175,7 @@ def test_the_command_is_installed():
     assert done.returncode == 0 and "export" in done.stdout
 
 
-def test_the_views_age_is_read_when_asked_and_quiet_after_decides_receiving(tmp_path, xeval_sessions):
+def test_the_views_age_is_read_when_asked_and_quiet_after_decides_receiving(tmp_path, xgameover_sessions):
     """The views carry the last line's age on this PC's clock as it is when they are asked for,
     not when they were built; past `quiet_after` the PC is not receiving."""
     (tmp_path / "tasks").mkdir()
@@ -185,7 +185,7 @@ def test_the_views_age_is_read_when_asked_and_quiet_after_decides_receiving(tmp_
     first = live.views()
     assert (first.stream.receiving, first.stream.last_line_age_s, first.session, first.stream.lines) == (
         False, None, None, 0)
-    folder = xeval_sessions["popout-standard/sessions/2027-01-14_01"]
+    folder = xgameover_sessions["popout-standard/sessions/2027-01-14_01"]
     line = (folder / "xcon" / "trials.jsonl").read_bytes().splitlines()[0]
     assert json.loads(line)["trial_number"] == 1
     live.take(Frame(Envelope(1, "a1b2c3d4e5f60718", 0, "2027-01-14_01", "popout_search", 0, False), line, 90.0), 0)
@@ -219,10 +219,10 @@ def test_the_views_name_the_xtasks_commit_read_at_the_start(tmp_path):
                      quiet_after=1.0).views().runner.xtasks_commit is None
 
 
-def test_a_figure_is_rendered_by_wl_xevals_own_renderer(tmp_path, xeval_sessions, monkeypatch):
-    """`render` gives the figure the runner holds, with its key, and makes its PNG with wl-xeval's
+def test_a_figure_is_rendered_by_wl_xgameovers_own_renderer(tmp_path, xgameover_sessions, monkeypatch):
+    """`render` gives the figure the runner holds, with its key, and makes its PNG with wl-xgameover's
     `render_png`, on that figure, only when asked."""
-    from wl_xeval import figures
+    from wl_xgameover import figures
 
     rendered = []
 
@@ -235,13 +235,13 @@ def test_a_figure_is_rendered_by_wl_xevals_own_renderer(tmp_path, xeval_sessions
     declaration.write_text((ROOT / "tests" / "fixtures" / "declarations" / "popout_live.toml").read_text(
         encoding="utf-8"), encoding="utf-8")
     live = cli._Live(endpoint="tcp://rig:5600", xtasks=tmp_path, every_trials=1, sessions=2, quiet_after=30.0)
-    folder = xeval_sessions["popout-standard/sessions/2027-01-14_01"]
+    folder = xgameover_sessions["popout-standard/sessions/2027-01-14_01"]
     for seq, line in enumerate((folder / "xcon" / "trials.jsonl").read_bytes().splitlines()):
         live.take(Frame(Envelope(1, "a1b2c3d4e5f60718", seq, "2027-01-14_01", "popout_search", 0, False), line,
                         1.0), 0)
     monkeypatch.setattr(figures, "render_png", render_png)
     key, make = live.render("popout_search", "outcome_grid", "grid")
-    assert key == ("2027-01-14_01", "popout_search", "outcome_grid", "grid", 3)
+    assert key == ("2027-01-14_01", "reference", "popout_search", "outcome_grid", "grid", 3)
     assert rendered == []
     assert make() == b"\x89PNG\r\n\x1a\ndrawn"
     _, figure = live.runner.figure("popout_search", "outcome_grid", "grid")
@@ -249,20 +249,20 @@ def test_a_figure_is_rendered_by_wl_xevals_own_renderer(tmp_path, xeval_sessions
     assert live.render("popout_search", "outcome_grid", "nothing") is None
 
 
-def test_the_analysis_runs_blocks_on_a_refresh_and_once_more_when_the_stream_goes_quiet(tmp_path, xeval_sessions,
+def test_the_analysis_runs_blocks_on_a_refresh_and_once_more_when_the_stream_goes_quiet(tmp_path, xgameover_sessions,
                                                                                      monkeypatch):
     """`take` appends a line and runs no block until a refresh is due and enough lines are new; when
     no line has come for `quiet_after`, the session is run to its last line, once."""
-    from wl_xeval import runner as xeval_runner
+    from wl_xgameover import runner as xgameover_runner
 
     handed = []
-    real = xeval_runner.run_block
+    real = xgameover_runner.run_block
 
     def run_block(block, task, settings, past):
         handed.append(len(task.trials))
         return real(block, task, settings, past)
 
-    monkeypatch.setattr(xeval_runner, "run_block", run_block)
+    monkeypatch.setattr(xgameover_runner, "run_block", run_block)
     declaration = tmp_path / "tasks" / "popout_search" / "analysis.toml"
     declaration.parent.mkdir(parents=True)
     declaration.write_text((ROOT / "tests" / "fixtures" / "declarations" / "popout_live.toml").read_text(
@@ -270,7 +270,7 @@ def test_the_analysis_runs_blocks_on_a_refresh_and_once_more_when_the_stream_goe
     now = [100.0]
     live = cli._Live(endpoint="tcp://rig:5600", xtasks=tmp_path, every_trials=2, sessions=2, quiet_after=30.0,
                      refresh=5.0, clock=lambda: now[0])
-    folder = xeval_sessions["popout-standard/sessions/2027-01-14_01"]
+    folder = xgameover_sessions["popout-standard/sessions/2027-01-14_01"]
     lines = (folder / "xcon" / "trials.jsonl").read_bytes().splitlines()
     for seq, line in enumerate(lines):
         live.take(Frame(Envelope(1, "a1b2c3d4e5f60718", seq, "2027-01-14_01", "popout_search", 0, False), line,

@@ -1,31 +1,31 @@
 name: ci
 
-# Modeled on wl-xeval's `.github/workflows/ci.yml` (its first commit, 7542014, 2026-12-06), itself
+# Modeled on wl-xgameover's `.github/workflows/ci.yml` (its first commit, 7542014, 2026-12-06), itself
 # modeled on wl-xcon's; their comments record how each step below was found to be needed.
 #
 # **Four neighboring checkouts, inside the workspace.** wl-xonline reads the trial stream
 # wl-xcon's rig publishes and runs its tests on wl-xcon's simulated sessions; it reads a task's
-# analysis declaration from wl-xtasks; wl-xeval's rig-record reader, which the tests hold the live
-# rows to, imports wl-preproc's; and wl-xeval's checkout holds the sessions those tests read.
+# analysis declaration from wl-xtasks; wl-xgameover's rig-record reader, which the tests hold the live
+# rows to, imports wl-xsavefile's; and wl-xgameover's checkout holds the sessions those tests read.
 # `actions/checkout` resolves `path` against $GITHUB_WORKSPACE and refuses anything escaping it,
 # so each goes into `<repo>/<name>`, where `tests/conftest.py` looks after `../<name>`. All four
 # are public, so the default `GITHUB_TOKEN` reads them with no `token:`.
 #
-# **wl-xcon and wl-xtasks at `main`; wl-preproc at `main` too.** The plan asks for wl-preproc "at
-# wl-xcon's pin", and wl-xcon pins none: its own CI checks out wl-preproc's default branch, `main`
+# **wl-xcon and wl-xtasks at `main`; wl-xsavefile at `main` too.** The plan asks for wl-xsavefile "at
+# wl-xcon's pin", and wl-xcon pins none: its own CI checks out wl-xsavefile's default branch, `main`
 # (its `.github/workflows/ci.yml` at 7b70ab8e, read 2026-12-06). This follows it, so wl-xcon's
-# simulated sessions run here against the wl-preproc they are tested with there.
+# simulated sessions run here against the wl-xsavefile they are tested with there.
 #
-# **wl-sync too.** wl-preproc's readers import `wl_sync` at module level, and these jobs install
-# none of wl-preproc's own dependencies (its pipeline stack). So wl-sync alone is installed, at the
-# commit wl-preproc's own `pyproject.toml` pins, read at run time so the pin follows theirs.
+# **wl-sync too.** wl-xsavefile's readers import `wl_sync` at module level, and these jobs install
+# none of wl-xsavefile's own dependencies (its pipeline stack). So wl-sync alone is installed, at the
+# commit wl-xsavefile's own `pyproject.toml` pins, read at run time so the pin follows theirs.
 #
-# **wl-xeval at its pin.** It is installed from the commit `pyproject.toml` pins, and its checkout
+# **wl-xgameover at its pin.** It is installed from the commit `pyproject.toml` pins, and its checkout
 # at that same commit gives the tests the session records its own tests copied from wl-xcon, which
 # the live rows and numbers are held to.
 #
-# **No skips.** `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS`, `WLXO_REQUIRE_PREPROC` and
-# `WLXO_REQUIRE_XEVAL` turn a missing checkout from a skip into a failure: a contract test that is allowed to not run is not
+# **No skips.** `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS`, `WLXO_REQUIRE_XSAVEFILE` and
+# `WLXO_REQUIRE_XGAMEOVER` turn a missing checkout from a skip into a failure: a contract test that is allowed to not run is not
 # a contract test. **Not yet `WLXO_REQUIRE_TRIAL_STREAM`**: wl-xcon's trial stream is on its
 # `trial-stream` branch until the PI merges it, so the tests that need it skip against `main`;
 # the variable is set here once it merges (XO-006).
@@ -66,25 +66,25 @@ jobs:
           repository: westerberg-lab-be/wl-xtasks
           ref: main
           path: wl-xtasks
-      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
+      - name: Check out wl-xsavefile's main inside the workspace, as wl-xcon's CI does
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-preproc
+          repository: westerberg-lab-be/wl-xsavefile
           ref: main
-          path: wl-preproc
-      - name: Check out wl-xeval at the commit pyproject.toml pins, inside the workspace
+          path: wl-xsavefile
+      - name: Check out wl-xgameover at the commit pyproject.toml pins, inside the workspace
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-xeval
+          repository: westerberg-lab-be/wl-xgameover
           # The pin in `pyproject.toml` and `wl.yaml`; `tests/test_skeleton.py` holds the three equal.
-          ref: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
-          path: wl-xeval
-      - name: Install wl-sync at wl-preproc's own pin
+          ref: bdf35eb5ae59acf348e53780e42eb18bc7218e20
+          path: wl-xgameover
+      - name: Install wl-sync at wl-xsavefile's own pin
         # No pin found fails the step: an unpinned wl-sync would be a moving contract.
         run: |
           req="$(python - <<'PY'
           import re, sys, tomllib
-          with open("wl-preproc/pyproject.toml", "rb") as f:
+          with open("wl-xsavefile/pyproject.toml", "rb") as f:
               project = tomllib.load(f)["project"]
           deps = list(project.get("dependencies", []))
           for extra in project.get("optional-dependencies", {}).values():
@@ -94,7 +94,7 @@ jobs:
                   print(dep.strip())
                   break
           else:
-              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+              sys.exit("wl-xsavefile/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
           PY
           )"
           pip install "$req"
@@ -107,8 +107,8 @@ jobs:
         env:
           WLXO_REQUIRE_XCON: "1"
           WLXO_REQUIRE_XTASKS: "1"
-          WLXO_REQUIRE_PREPROC: "1"
-          WLXO_REQUIRE_XEVAL: "1"
+          WLXO_REQUIRE_XSAVEFILE: "1"
+          WLXO_REQUIRE_XGAMEOVER: "1"
 
   mutation:
     # A green suite proves the tests pass; this proves they can fail. Every function of each
@@ -140,25 +140,25 @@ jobs:
           repository: westerberg-lab-be/wl-xtasks
           ref: main
           path: wl-xtasks
-      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
+      - name: Check out wl-xsavefile's main inside the workspace, as wl-xcon's CI does
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-preproc
+          repository: westerberg-lab-be/wl-xsavefile
           ref: main
-          path: wl-preproc
-      - name: Check out wl-xeval at the commit pyproject.toml pins, inside the workspace
+          path: wl-xsavefile
+      - name: Check out wl-xgameover at the commit pyproject.toml pins, inside the workspace
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-xeval
+          repository: westerberg-lab-be/wl-xgameover
           # The pin in `pyproject.toml` and `wl.yaml`; `tests/test_skeleton.py` holds the three equal.
-          ref: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
-          path: wl-xeval
-      - name: Install wl-sync at wl-preproc's own pin
+          ref: bdf35eb5ae59acf348e53780e42eb18bc7218e20
+          path: wl-xgameover
+      - name: Install wl-sync at wl-xsavefile's own pin
         # No pin found fails the step: an unpinned wl-sync would be a moving contract.
         run: |
           req="$(python - <<'PY'
           import re, sys, tomllib
-          with open("wl-preproc/pyproject.toml", "rb") as f:
+          with open("wl-xsavefile/pyproject.toml", "rb") as f:
               project = tomllib.load(f)["project"]
           deps = list(project.get("dependencies", []))
           for extra in project.get("optional-dependencies", {}).values():
@@ -168,7 +168,7 @@ jobs:
                   print(dep.strip())
                   break
           else:
-              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+              sys.exit("wl-xsavefile/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
           PY
           )"
           pip install "$req"
@@ -177,8 +177,8 @@ jobs:
         env:
           WLXO_REQUIRE_XCON: "1"
           WLXO_REQUIRE_XTASKS: "1"
-          WLXO_REQUIRE_PREPROC: "1"
-          WLXO_REQUIRE_XEVAL: "1"
+          WLXO_REQUIRE_XSAVEFILE: "1"
+          WLXO_REQUIRE_XGAMEOVER: "1"
         # A new branch's first push carries an all-zero `before`, and a force-push one no longer in
         # history; the gate will not guess, so it is handed `origin/main` instead.
         run: |
@@ -217,25 +217,25 @@ jobs:
           repository: westerberg-lab-be/wl-xtasks
           ref: main
           path: wl-xtasks
-      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
+      - name: Check out wl-xsavefile's main inside the workspace, as wl-xcon's CI does
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-preproc
+          repository: westerberg-lab-be/wl-xsavefile
           ref: main
-          path: wl-preproc
-      - name: Check out wl-xeval at the commit pyproject.toml pins, inside the workspace
+          path: wl-xsavefile
+      - name: Check out wl-xgameover at the commit pyproject.toml pins, inside the workspace
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-xeval
+          repository: westerberg-lab-be/wl-xgameover
           # The pin in `pyproject.toml` and `wl.yaml`; `tests/test_skeleton.py` holds the three equal.
-          ref: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
-          path: wl-xeval
-      - name: Install wl-sync at wl-preproc's own pin
+          ref: bdf35eb5ae59acf348e53780e42eb18bc7218e20
+          path: wl-xgameover
+      - name: Install wl-sync at wl-xsavefile's own pin
         # No pin found fails the step: an unpinned wl-sync would be a moving contract.
         run: |
           req="$(python - <<'PY'
           import re, sys, tomllib
-          with open("wl-preproc/pyproject.toml", "rb") as f:
+          with open("wl-xsavefile/pyproject.toml", "rb") as f:
               project = tomllib.load(f)["project"]
           deps = list(project.get("dependencies", []))
           for extra in project.get("optional-dependencies", {}).values():
@@ -245,7 +245,7 @@ jobs:
                   print(dep.strip())
                   break
           else:
-              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+              sys.exit("wl-xsavefile/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
           PY
           )"
           pip install "$req"
@@ -254,6 +254,6 @@ jobs:
         env:
           WLXO_REQUIRE_XCON: "1"
           WLXO_REQUIRE_XTASKS: "1"
-          WLXO_REQUIRE_PREPROC: "1"
-          WLXO_REQUIRE_XEVAL: "1"
+          WLXO_REQUIRE_XSAVEFILE: "1"
+          WLXO_REQUIRE_XGAMEOVER: "1"
         run: python tools/mutation_gate.py --all

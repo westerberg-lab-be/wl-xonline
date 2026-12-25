@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
-from wl_xeval.report import BlockEntry, BlockNumbers
+from wl_xgameover.report import BlockEntry, BlockNumbers
 
 from wl_xonline import httpd, views
 from wl_xonline.labels import rig_scored
@@ -33,17 +33,17 @@ def _refuse(constant: str):
 
 def _views(*, age: float | None = 1.5, tables=None, metrics=None) -> Views:
     numbers = BlockNumbers.model_construct(
-        schema_="wl-xeval/block_numbers/1", block="outcome_grid", block_version=1, settings={},
+        schema_="wl-xgameover/block_numbers/1", block="outcome_grid", block_version=1, settings={},
         metrics=metrics if metrics is not None else {"n_trials": 3.0, "n_cells": 2.0},
         units={"n_trials": "trials", "n_cells": "cells"}, tables=tables or {}, notes=[])
-    block = LiveBlock(entry=BlockEntry(name="outcome_grid", version=1, status="ran"), numbers=numbers,
+    block = LiveBlock(entry=BlockEntry(name="outcome_grid", version=1, status="ran"), partial=False, numbers=numbers,
                       inputs=[rig_scored()],
                       figures=[FigureRef(name="grid", title="Outcomes", alt="A grid.",
                                          href="/views/popout_search/outcome_grid/grid.png")])
-    return Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xeval_version="0.0.1"),
+    return Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xgameover_version="0.0.1"),
                  stream=StreamState(endpoint="tcp://rig:5600", receiving=True, lines=3, last_line_age_s=age),
                  session=SessionInfo(id="2027-01-14_01", subject="REFERENCE", demo=False),
-                 labels=[rig_scored()], tasks=[TaskView(task="popout_search", trials_seen=3, blocks=[block])])
+                 labels=[rig_scored()], tasks=[TaskView(task="popout_search", trials_seen=3, partial=False, blocks=[block])])
 
 
 def test_views_are_strict_json():

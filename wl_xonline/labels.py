@@ -6,7 +6,7 @@ count where it counts something. Each kind has one builder here, so a sentence i
 `LABEL_KINDS` is the design's table, pinned by `tests/test_tracker.py`.
 
 The kinds the tracker gives (`tracker.py`) are `rig_scored`, `late_join`, `dropped`, `no_line`,
-`restarted`, `unreadable`, `fell_behind`, `stream_schema` and `demo`. `no_declaration`,
+`restarted`, `unreadable`, `fell_behind`, `stream_schema`, `demo` and `another_animal`. `no_declaration`,
 `declaration_refused` and `no_live_blocks` are the live runner's (`live.py`), each said of one task.
 """
 
@@ -15,10 +15,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
-#: The design's table of kinds, exactly.
+#: The design's table of kinds, exactly, and `another_animal` (2026-12-25).
 LABEL_KINDS = frozenset({
     "rig_scored", "late_join", "dropped", "no_line", "restarted", "unreadable", "fell_behind",
-    "stream_schema", "no_declaration", "declaration_refused", "no_live_blocks", "demo",
+    "stream_schema", "no_declaration", "declaration_refused", "no_live_blocks", "demo", "another_animal",
 })
 
 
@@ -124,6 +124,14 @@ def demo() -> Label:
     return Label("demo", "a demo session: its gaze is a mouse on the demo page, not an animal's eye")
 
 
+def another_animal(trials: Iterable[int]) -> Label:
+    """The session's lines named another animal from each of `trials` on."""
+    trials = tuple(trials)
+    text = (f"another animal from trial {trials[0]}" if len(trials) == 1 else
+            f"the animal changed {len(trials)} times, at trials {', '.join(map(str, trials))}")
+    return Label("another_animal", f"{text}: only the trials of the animal named are counted", trials, len(trials))
+
+
 def no_declaration(why: str) -> Label:
     """The task has no declaration the live runner can read, and `why`."""
     return Label("no_declaration", f"no analysis declaration: {why}, so nothing runs live")
@@ -131,7 +139,7 @@ def no_declaration(why: str) -> Label:
 
 def declaration_refused(path: str, lines: Iterable[str]) -> Label:
     """The task's declaration at `path` (relative to wl-xtasks) is refused, with one line per
-    problem as wl-xeval's checks give them."""
+    problem as wl-xgameover's checks give them."""
     lines = tuple(lines)
     return Label("declaration_refused", f"{path} is refused, so nothing runs live: {'; '.join(lines)}",
                  count=len(lines))

@@ -1,6 +1,6 @@
 # wl-xonline, created 2026-12-06 on the PI's "Approve and create the repo". Each
 # task's live analyses during a session, on its own PC on the rig network:
-# beside wl-xeval (the same analyses, offline, after wl-preproc) and wl-xviz
+# beside wl-xgameover (the same analyses, offline, after wl-xsavefile) and wl-xreplay
 # (renditions for showing to others).
 schema: 1
 slug: wl-xonline
@@ -12,7 +12,7 @@ remote: https://github.com/westerberg-lab-be/wl-xonline.git
 summary: >-
   Each wl-xtasks task's live analyses during a session. On its own PC on the
   rig network it reads the trial stream the rig publishes, runs the blocks the
-  task's analysis declaration marks online with wl-xeval's own code, so live
+  task's analysis declaration marks online with wl-xgameover's own code, so live
   and later numbers cannot quietly disagree, and shows the results read-only
   on a pane of the rig's console and on wl.works. It only shows: it raises no
   alerts, and it never stops, changes or steers a session. Behavior first;
@@ -45,20 +45,19 @@ third_party:
   - name: pydantic
     constraint: ">=2"
     why: >-
-      The views' models, exported as their JSON Schema; wl-xeval's report
+      The views' models, exported as their JSON Schema; wl-xgameover's report
       models, which a view carries, are pydantic 2 too.
 
 requires:
-  - name: wl-xeval
-    pinned_at: ea73276b901cb4a50a7e3cb8717d2232d6dacca0
+  - name: wl-xgameover
+    pinned_at: bdf35eb5ae59acf348e53780e42eb18bc7218e20
     for: the live blocks, its session model and its report's models
     why: >-
-      A live block is wl-xeval's own block, run by its own runner on the
+      A live block is wl-xgameover's own block, run by its own runner on the
       trials seen, so a live number and the later one cannot quietly
       disagree; a moving reference would let a change there turn the live
-      numbers without anything here changing. Pinned to its build-1, which
-      holds XE1-XE6; repinned to a commit on its main before this package's
-      merge (XO-007).
+      numbers without anything here changing. Pinned to a
+      commit on its main.
   - name: wl-xcon
     for: its trial stream; its simulated sessions in tests
     why: >-
@@ -88,7 +87,7 @@ consumes:
   - name: health-response
     why: >-
       The live PC answers GET /health in the lab-host protocol's Part 1 shape,
-      which wl-preproc wrote and wl.works accepted, so wl.works polls it as it
+      which wl-xsavefile wrote and wl.works accepted, so wl.works polls it as it
       polls every lab host (wl.works' answer to W4, 2026-12-06).
   - name: trial-stream
     why: >-

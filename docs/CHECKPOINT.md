@@ -10,15 +10,15 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 for the whole build.
 
 - **T0**: the repository, registered in wl-orchestrator as `wl-xonline`, `scaffolded`. `tests/conftest.py` finds the
-  wl-xcon, wl-xtasks, wl-preproc and wl-xeval checkouts (`WLXO_XCON` and the rest override).
-- **T1**: the asks, as documents: `docs/pending-wl-xeval-amendments.md` (XE1 to XE6, built on wl-xeval's `build-1`),
+  wl-xcon, wl-xtasks, wl-xsavefile and wl-xgameover checkouts (`WLXO_XCON` and the rest override).
+- **T1**: the asks, as documents: `docs/pending-wl-xgameover-amendments.md` (XE1 to XE6, built on wl-xgameover's `build-1`),
   `docs/pending-wl-works-amendments.md` (W1 to W4, **all answered by wl.works on 2026-12-06** and built here in T6) and
   `docs/pending-wl-xcon-amendments.md` (N1, N2; XO-004, XO-005).
 - **T4**: `labels.py`, `stream.py` (the reader's key read here; `Subscriber`) and `tracker.py`. The tests that need
   wl-xcon's `trialstream` skip against wl-xcon `main` until its trial-stream branch merges (XO-006); point `WLXO_XCON`
   at a checkout of that branch to run them.
-- **T5**: `lines.py` (a line as wl-xeval's rig-record row) and `live.py` (`LiveRunner`: each task's `online`/`both`
-  blocks with wl-xeval's `runner.run_block`). wl-xeval is pinned to its `build-1` at `ea73276b`.
+- **T5**: `lines.py` (a line as wl-xgameover's rig-record row) and `live.py` (`LiveRunner`: each task's `online`/`both`
+  blocks with wl-xgameover's `runner.run_block`). wl-xgameover is pinned to its `build-1` at `ea73276b`.
 - **T6**: the views served, and `wlxo run`.
   - `views.py`: `dump` (strict JSON), `export_schema` (`docs/schemas/views.json`, diffed in CI), `PANE_HINTS`, and the
     byte bounds stated as `x-max-bytes` (`VIEWS_MAX_BYTES`, `FIGURE_MAX_BYTES`), sized from
@@ -44,16 +44,16 @@ for the whole build.
     skip. `tools/measure_live.py --gate` timed one check (`docs/measurements/dev-machine/2026-12-06-live-check.md`).
     Its tests use the test declaration (`tests/fixtures/declarations/popout_live.toml`), not a wl-xtasks one.
 
-**Running the suite here.** `../wl-xeval` is another builder's working checkout and moves; the suite must read
-wl-xeval at the pin. A clone at the pin, put first on `PYTHONPATH` and named by `WLXO_XEVAL`, does it (the editable
+**Running the suite here.** `../wl-xgameover` is another builder's working checkout and moves; the suite must read
+wl-xgameover at the pin. A clone at the pin, put first on `PYTHONPATH` and named by `WLXO_XGAMEOVER`, does it (the editable
 install's finder comes after `PYTHONPATH`).
 
 ## What is next
 
 The rest of T7: STOP S3 (the pop-out's live blocks, asked of the PI in plain words), then his answer written into
-`tasks/popout_search/analysis.toml` on a wl-xtasks branch cut from the one holding wl-xeval's T13 declaration
-(`popout-analysis`, not made yet: wl-xeval's T13 is not built), `wlxe check`, `wlx describe --check`, and `wlxo check
-popout_search`. Combine S3 with wl-xeval's T13 STOP if both are due together. Then T8
+`tasks/popout_search/analysis.toml` on a wl-xtasks branch cut from the one holding wl-xgameover's T13 declaration
+(`popout-analysis`, not made yet: wl-xgameover's T13 is not built), `wlxe check`, `wlx describe --check`, and `wlxo check
+popout_search`. Combine S3 with wl-xgameover's T13 STOP if both are due together. Then T8
 (the console's pane, wl-xcon `live-pane`, after S1) and T9. `main` moves only on the PI's merge, by name, after the
 whole-build review and clean CI.
 

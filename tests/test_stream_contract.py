@@ -4,12 +4,10 @@ files, its publisher, and a simulated session streamed as the rig streams one.
 **Reading the reader's key, not importing it.** wl-xonline reads a reader's key file itself
 (`stream.read_reader_key`, `stream.keyed`) rather than importing wl-xcon's: wl-xcon is a checkout
 the tests read, never a dependency of the live PC (the plan's Global Constraints list pyzmq alone,
-and wl-xeval from T5). So these tests pin the two readers against each other: every file wl-xcon
+and wl-xgameover from T5). So these tests pin the two readers against each other: every file wl-xcon
 reads, this package reads the same, and every file wl-xcon refuses, this package refuses.
 
-**Needs wl-xcon's trial stream** (the `trialstream` fixture): it skips while that is on wl-xcon's
-`trial-stream` branch only, and fails under `WLXO_REQUIRE_TRIAL_STREAM=1` (XO-006). The session
-is wl-xcon's own pop-out search on its simulated eye, built by its tests' own helpers
+**Needs wl-xcon's trial stream** (the `trialstream` fixture). The session is wl-xcon's own pop-out search on its simulated eye, built by its tests' own helpers
 (`tests/test_popout_search.py`), read from the checkout.
 """
 
@@ -28,6 +26,7 @@ zmq = pytest.importorskip("zmq")
 
 from wl_xonline import stream  # noqa: E402
 from wl_xonline.labels import Label  # noqa: E402
+from wl_xonline.lines import is_dot, rig_rt_s  # noqa: E402
 from wl_xonline.stream import Frame, Subscriber  # noqa: E402
 from wl_xonline.tracker import Accepted, Tracker  # noqa: E402
 
@@ -156,7 +155,7 @@ def _session(popout, xcon_root: Path, root: Path, stream_):
         def drain(self) -> list:
             self.drains += 1
             if self.drains == self.stop:
-                self.queue(Stop(by=Box("jake")))
+                self.queue(Stop(by=Box("trainer")))
             return super().drain()
 
     spec = replace(popout._spec(root, seed=5),
@@ -223,6 +222,27 @@ def test_every_line_of_a_simulated_session_arrives_labeled_rig_scored_only(
     assert tracker.labels(None) == ()
     assert tracker.lines == TRIALS
     assert tracker.current_session == session.spec.session_id
+    # The rig's own reaction time (its XC-953): on every correct trial, and on none that never fixated.
+    times = {a.line["trial_number"]: rig_rt_s(a.line) for a in accepted}
+    outcomes = {a.line["trial_number"]: a.line["outcome"] for a in accepted}
+    assert {"correct", "no_fixation"} <= set(outcomes.values())
+    for trial, outcome in outcomes.items():
+        if outcome == "correct":
+            assert 0 < times[trial] < 5, trial
+        if outcome == "no_fixation":
+            assert times[trial] is None and "rig_rt_s" not in accepted[trial - 1].line, trial
+
+
+def test_the_rigs_words_for_a_dot_shown_again_and_an_eased_trial_are_the_ones_read(xcon_root):
+    """`interlude` is the key, `eye_calibration` its word, and `eased` a list of names, as wl-xcon's
+    record writes them."""
+    from wl_xcon import record
+
+    line = {"interlude": record.INTERLUDE}
+    assert record.INTERLUDE == "eye_calibration" and is_dot(line) and not is_dot({})
+    import inspect
+
+    assert {"interlude", "eased", "rig_rt_s"} <= set(inspect.signature(record.SessionRecord.trial).parameters)
 
 
 def test_a_reader_the_rig_does_not_list_reads_nothing(trialstream, tmp_path):

@@ -6,28 +6,28 @@ The PI, 2026-12-06: "having an xpreproc, xeval, and xonline is a gate. the data 
 interpretable at these stages before a new xtask is deployed". This is the xonline stage. It
 passes a task only when all of these hold, and says the first that does not, in one line:
 
-1. **The declaration.** `tasks/<task>/analysis.toml` in wl-xtasks loads (wl-xeval's own
+1. **The declaration.** `tasks/<task>/analysis.toml` in wl-xtasks loads (wl-xgameover's own
    `declaration.load`, without the library: wl-xtasks' CI checks the citations), and marks at least
    one block `online` or `both` (the PI, 2026-12-06: "Yes, at least one"). Every live block's
-   `needs` are what a live source carries (wl-xeval's `LIVE_NEEDS`).
+   `needs` are what a live source carries (wl-xgameover's `LIVE_NEEDS`).
 2. **The replay.** Each simulated session's `xcon/trials.jsonl`, line by line, is framed by the
    rig's own `trialstream.frames` (read from the wl-xcon checkout given), read by this package's
    `stream.parse`, `Tracker` and `LiveRunner`, and run to its end (`LiveRunner.finish`). No line
    may be unreadable and no live block may fail.
 3. **The equality.** Live and offline agree where their inputs are the same: the live rows
-   (`lines.trial_row`, as the runner builds them) equal wl-xeval's rig-record rows
+   (`LiveRunner.rows`, as its blocks are handed them) equal wl-xgameover's rig-record rows
    (`preproc.read_rig_session`) in every column both hold, which is every column but the trial
-   times the line does not carry; and each live block's entry and numbers equal wl-xeval's
-   `runner.run_block` on wl-xeval's own slice of the same session.
+   times the line does not carry; and each live block's entry and numbers equal wl-xgameover's
+   `runner.run_block` on wl-xgameover's own slice of the same session.
 4. **The socket.** The first session, offered line by line to a real `ZmqTrialStream` on loopback
    with a key made for the check, read by this package's `Subscriber` with a reader's key the
    rig lists: what arrives runs with no block failing. Labels (a line lost on loopback, say) are
    allowed there; the replay above holds every line.
 5. **Neural.** A declaration marking a block that needs neural data `online` or `both` fails,
-   saying "neural live blocks have no source yet (wl-xonline phase 2)". It never passes silently.
+   saying "neural live blocks have no source yet (this package's phase 2)". It never passes silently.
 
-**Nothing here computes.** The numbers are wl-xeval's blocks', on both sides; the check compares
-them, value by value, as plain JSON holds them (wl-xeval's `table.plain`: NaN as null, so NaN
+**Nothing here computes.** The numbers are wl-xgameover's blocks', on both sides; the check compares
+them, value by value, as plain JSON holds them (wl-xgameover's `table.plain`: NaN as null, so NaN
 equals NaN).
 
 **What it costs** is not said here: `tools/measure_live.py --gate` times one check on one machine,
@@ -45,23 +45,22 @@ import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from wl_xeval.blocks import BLOCKS, Block
-from wl_xeval.declaration import LIVE_NEEDS, NEURAL_NEEDS, DeclarationError, declaration_path, load
-from wl_xeval.past import Past
-from wl_xeval.session import task_name
-from wl_xeval.table import plain
+from wl_xgameover.blocks import BLOCKS, Block
+from wl_xgameover.declaration import LIVE_NEEDS, NEURAL_NEEDS, DeclarationError, declaration_path, load
+from wl_xgameover.past import Past
+from wl_xgameover.session import task_name
+from wl_xgameover.table import plain
 
-from wl_xonline import lines as _lines
-from wl_xonline import stream
-from wl_xonline.live import LIVE, LiveRunner
-from wl_xonline.tracker import Accepted, Tracker
+from wl_xonline import lines, stream
+from wl_xonline.live import LIVE, LiveRunner, not_live
+from wl_xonline.tracker import Tracker
 
 __all__ = ["CHECK", "NEURAL", "PI_RULE", "SOCKET_QUIET_S", "SOCKET_WAIT_S", "GateLine", "check_live"]
 
 #: This check's number in the gate.
 CHECK = 10
 #: What a task marking a neural block live is told.
-NEURAL = "neural live blocks have no source yet (wl-xonline phase 2)"
+NEURAL = "neural live blocks have no source yet (this package's phase 2)"
 #: The PI's rule, as a refused task is told it.
 PI_RULE = "a task needs at least one live block (the PI, 2026-12-06)"
 #: Seconds the socket part waits for the reader to connect, and then for the lines to arrive. It
@@ -97,8 +96,8 @@ def check_live(task: str, *, xtasks_root: Path, xcon_root: Path, sessions: Seque
                registry: Mapping[str, type[Block]] | None = None) -> GateLine:
     """Check 10 on `task`: its declaration in the wl-xtasks checkout at `xtasks_root`, its live
     blocks replayed and streamed through the wl-xcon checkout at `xcon_root` on each of the
-    simulated session folders in `sessions` (each the folder holding `xcon/`), held to wl-xeval
-    run on the same folders. `registry` is the blocks by name (wl-xeval's `BLOCKS` when None).
+    simulated session folders in `sessions` (each the folder holding `xcon/`), held to wl-xgameover
+    run on the same folders. `registry` is the blocks by name (wl-xgameover's `BLOCKS` when None).
     Never raises: anything the check cannot do is its failure, said."""
     registry = BLOCKS if registry is None else registry
     try:
@@ -118,7 +117,7 @@ def check_live(task: str, *, xtasks_root: Path, xcon_root: Path, sessions: Seque
     count = len(folders)
     return GateLine(passed=True, reason=f"{task}'s live blocks ({names}) ran on {count} simulated "
                     f"session{'' if count == 1 else 's'} replayed and one streamed over loopback, and equal "
-                    f"wl-xeval's where the inputs are the same")
+                    f"wl-xgameover's where the inputs are the same")
 
 
 # --- 1. The declaration ----------------------------------------------------------------------
@@ -137,7 +136,7 @@ def _declared(task: str, xtasks_root: Path, registry: Mapping[str, type[Block]])
         loaded = load(path, library_keys=None, registry=registry)
     except DeclarationError as refused:
         neural = [line for line in refused.lines if any(
-            line.endswith(f"no live source carries {need} (wl-xonline phase 2)") for need in NEURAL_NEEDS)]
+            f"no live source carries {need} (" in line for need in NEURAL_NEEDS)]
         if neural:
             raise _Failed(f"{NEURAL}: {relative}: {'; '.join(neural)}") from None
         raise _Failed(f"{relative} is refused: {'; '.join(refused.lines)}") from None
@@ -148,8 +147,8 @@ def _declared(task: str, xtasks_root: Path, registry: Mapping[str, type[Block]])
         beyond = sorted(registry[use.name].needs - LIVE_NEEDS)
         if set(beyond) & NEURAL_NEEDS:
             raise _Failed(f"{NEURAL}: {use.name} is marked {use.when} and needs {', '.join(beyond)}")
-        if beyond:
-            raise _Failed(f"{use.name} is marked {use.when}, but no live source carries {', '.join(beyond)}")
+        if lacking := not_live(registry[use.name]):
+            raise _Failed(f"{use.name} is marked {use.when}, but {'; '.join(lacking)}")
     return uses
 
 
@@ -160,8 +159,7 @@ def _trialstream(xcon_root: Path):
     """wl-xcon's `wl_xcon.trialstream`, imported from the checkout at `xcon_root`."""
     where = xcon_root.joinpath("wl_xcon", "trialstream.py")
     if not where.is_file():
-        raise _Failed(f"the wl-xcon checkout at {xcon_root} has no wl_xcon/trialstream.py, the rig's trial stream "
-                      "(on wl-xcon's trial-stream branch until it merges: XO-006)")
+        raise _Failed(f"the wl-xcon checkout at {xcon_root} has no wl_xcon/trialstream.py, the rig's trial stream")
     if str(xcon_root) not in sys.path:
         sys.path.insert(0, str(xcon_root))
     module = importlib.import_module("wl_xcon.trialstream")
@@ -182,7 +180,6 @@ class _Session:
     demo: bool
     lines: list[tuple[str, str, int]]  # (the line as written, its run's task, its run)
     runner: LiveRunner | None = None
-    accepted: list[Accepted] = dataclasses.field(default_factory=list)
 
 
 def _read(folder: Path, task: str) -> _Session:
@@ -206,7 +203,7 @@ def _read(folder: Path, task: str) -> _Session:
         if not isinstance(line, dict) or not isinstance(tasks.get(line.get("trial_number")), str):
             raise _Failed(f"{folder}: trial {line.get('trial_number') if isinstance(line, dict) else '?'} has no "
                           "row in xcon/trial_starts.jsonl naming its task")
-        subject = subject or (line.get("subject") if isinstance(line.get("subject"), str) else None)
+        subject = lines.subject(line) or subject  # the last named: the animal the live view ends on
         found.append((text, tasks[line["trial_number"]], line.get("run", 0)))
     if not found:
         raise _Failed(f"{folder} holds no trial line")
@@ -234,7 +231,6 @@ def _replay(task: str, folder: Path, xtasks_root: Path, trialstream, registry) -
         accepted = tracker.take(stream.parse(list(parts), 0.0))
         if accepted is None:
             continue
-        session.accepted.append(accepted)
         runner.add(accepted)
     runner.finish()
     said = [label for label in tracker.labels(session.id) + tracker.labels(None)
@@ -266,43 +262,37 @@ def _same(a: object, b: object) -> bool:
 
 
 def _equal(task: str, folder: Path, session: _Session, uses: list, registry: Mapping[str, type[Block]]) -> None:
-    """The live rows equal wl-xeval's in every column both hold, and each live block's entry and
-    numbers equal wl-xeval's own on its own slice of the same session."""
-    from wl_xeval import runner as xeval_runner
-    from wl_xeval.preproc import read_rig_session
+    """The live rows equal wl-xgameover's in every column both hold, and each live block's entry and
+    numbers equal wl-xgameover's own on its own slice of the same session."""
+    from wl_xgameover import runner as xgameover_runner
+    from wl_xgameover.preproc import read_rig_session
 
     try:
         offline = read_rig_session(folder, session.subject, identifier="offline")
     except ImportError as error:
-        raise _Failed(f"wl-xeval's rig-record reader needs wl-preproc, which cannot be imported: {error}") from None
+        raise _Failed(f"wl-xgameover's rig-record reader needs wl-xsavefile, which cannot be imported: {error}") from None
     if task not in offline.tasks():
-        raise _Failed(f"wl-xeval reads no run of {task} in {folder}")
+        raise _Failed(f"wl-xgameover reads no run of {task} in {folder}")
     offline_slice = offline.for_task(task)
 
-    recorded, rows = None, {}
-    for accepted in session.accepted:
-        if task_name(accepted.frame.envelope.task, None)[0] != task:
-            continue
-        recorded = accepted.frame.envelope.task
-        line = accepted.line
-        row = _lines.trial_row(line, run_number=_lines.run_number(line))
-        rows.setdefault(row["run_number"], []).append(row)
-    live = _lines.session_view(rows, session=session.id, subject=session.subject, task=recorded,
-                               demo=session.demo).for_task(task).trials
+    held = session.runner.rows(task)
+    if held is None:
+        raise _Failed(f"{folder}: live block {uses[0].name} did not run")
+    live = held.for_task(task).trials
     theirs = offline_slice.trials
     ours_columns = [column for column in live.columns if column not in _TIMES]
     their_columns = [column for column in theirs.columns if column not in _TIMES]
     for column in their_columns:
         if column not in ours_columns:
-            raise _Failed(f"{folder}: wl-xeval's rows hold column {column!r}, the live rows do not")
+            raise _Failed(f"{folder}: wl-xgameover's rows hold column {column!r}, the live rows do not")
     for column in ours_columns:
         if column not in their_columns:
-            raise _Failed(f"{folder}: the live rows hold column {column!r}, wl-xeval's do not")
+            raise _Failed(f"{folder}: the live rows hold column {column!r}, wl-xgameover's do not")
     for column in their_columns:
         for index, (ours, their) in enumerate(zip(live[column], theirs[column], strict=True)):
             if not _same(ours, their):
-                raise _Failed(f"{folder}: the live rows differ from wl-xeval's in column {column!r}, first at row "
-                              f"{index + 1} (live {plain(ours)!r}, wl-xeval {plain(their)!r})")
+                raise _Failed(f"{folder}: the live rows differ from wl-xgameover's in column {column!r}, first at row "
+                              f"{index + 1} (live {plain(ours)!r}, wl-xgameover {plain(their)!r})")
 
     views = [view for view in session.runner.snapshot()[1] if view.task == task]
     (view,) = views
@@ -311,33 +301,33 @@ def _equal(task: str, folder: Path, session: _Session, uses: list, registry: Map
         block = blocks.get(use.name)
         if block is None:
             raise _Failed(f"{folder}: live block {use.name} did not run")
-        entry, numbers, _ = xeval_runner.run_block(registry[use.name], offline_slice, use.settings, Past.empty())
+        entry, numbers, _ = xgameover_runner.run_block(registry[use.name], offline_slice, use.settings, Past.empty())
         _numbers_equal(folder, use.name, block.numbers, numbers)
         for field in type(entry).model_fields:
             if not _same(getattr(block.entry, field), getattr(entry, field)):
-                raise _Failed(f"{folder}: live block {use.name}'s {field} differs from wl-xeval's (live "
-                              f"{plain(getattr(block.entry, field))!r}, wl-xeval {plain(getattr(entry, field))!r})")
+                raise _Failed(f"{folder}: live block {use.name}'s {field} differs from wl-xgameover's (live "
+                              f"{plain(getattr(block.entry, field))!r}, wl-xgameover {plain(getattr(entry, field))!r})")
 
 
 def _numbers_equal(folder: Path, name: str, ours, theirs) -> None:
-    """Block `name`'s live numbers equal wl-xeval's, metric by metric, then table by table, then
+    """Block `name`'s live numbers equal wl-xgameover's, metric by metric, then table by table, then
     the rest; the first that differs is named."""
     if ours is None or theirs is None:
         if ours is not theirs:
-            raise _Failed(f"{folder}: live block {name} gave {'no' if ours is None else 'its'} numbers, wl-xeval "
+            raise _Failed(f"{folder}: live block {name} gave {'no' if ours is None else 'its'} numbers, wl-xgameover "
                           f"{'none' if theirs is None else 'its'}")
         return
     for metric in sorted(set(ours.metrics) | set(theirs.metrics)):
         mine, their = ours.metrics.get(metric, "missing"), theirs.metrics.get(metric, "missing")
         if not _same(mine, their):
-            raise _Failed(f"{folder}: live block {name}'s metric {metric!r} differs from wl-xeval's (live "
-                          f"{plain(mine)!r}, wl-xeval {plain(their)!r})")
+            raise _Failed(f"{folder}: live block {name}'s metric {metric!r} differs from wl-xgameover's (live "
+                          f"{plain(mine)!r}, wl-xgameover {plain(their)!r})")
     for table in sorted(set(ours.tables) | set(theirs.tables)):
         if not _same(ours.tables.get(table), theirs.tables.get(table)):
-            raise _Failed(f"{folder}: live block {name}'s table {table!r} differs from wl-xeval's")
+            raise _Failed(f"{folder}: live block {name}'s table {table!r} differs from wl-xgameover's")
     for field in type(ours).model_fields:
         if not _same(getattr(ours, field), getattr(theirs, field)):
-            raise _Failed(f"{folder}: live block {name}'s numbers differ from wl-xeval's in {field!r}")
+            raise _Failed(f"{folder}: live block {name}'s numbers differ from wl-xgameover's in {field!r}")
 
 
 # --- 4. The socket -----------------------------------------------------------------------------

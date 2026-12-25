@@ -17,9 +17,9 @@ shows what it computes.
   Nothing here sends anything to the rig, connects to its command (REP) or mark socket, or raises
   an alert. It never stops, changes or steers a session. A change that would make it do any of
   these is out of scope.
-- **Math lives in wl-xeval.** A live block is a wl-xeval block run on the live session. No module
+- **Math lives in wl-xgameover.** A live block is a wl-xgameover block run on the live session. No module
   here computes a statistic of its own: where online and offline compute the same thing, the
-  function lives once, in wl-xeval, so live and later numbers cannot quietly disagree. The plan's
+  function lives once, in wl-xgameover, so live and later numbers cannot quietly disagree. The plan's
   T5 adds `test_no_math_here`, which holds every module here to it with the parser.
 - **No timing claim without a measurement.** Never state a latency, a lag, "how live" a view is,
   or a cost for this package unless a script in `tools/` measured it and the result is committed
@@ -41,7 +41,7 @@ shows what it computes.
   the project's own files and the date read (otherwise UNVERIFIED). Prefer boring, maintained
   libraries.
 - **Read the neighboring repository's source before specifying against it.** Not its README, not
-  its manifest. wl-xcon's trial stream and record, wl-xeval's blocks and wl-xtasks' declarations
+  its manifest. wl-xcon's trial stream and record, wl-xgameover's blocks and wl-xtasks' declarations
   are what this package is written against. pyzmq's and libzmq's behavior is cited from their own
   documentation with an as-of date, or marked UNVERIFIED.
 - **Registry over README for lifecycle.** A package's stage is what `wl-orchestrator/registry/`

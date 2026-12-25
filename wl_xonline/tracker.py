@@ -21,7 +21,14 @@ the line, and keeps, by session id, what every live number must be labeled with
   item, so that the `seq` gap it leaves is said as this PC's and never as the network's;
 - what `parse` could not read (`unreadable`, `stream_schema`), and lines it read whose part 1
   cannot be (`unreadable`), each counted by its reason;
+- **another animal** (`another_animal`): a line naming another than the last named. The live runner
+  counts each animal's trials apart (`live.py`);
 - **a demo** (`demo`), and on every session that the outcomes are the rig's scoring (`rig_scored`).
+
+**`partial` says whether a trial of the session may not have been seen**, by any of the above that
+can hide one: then every count of it is the least it can be, and the views say so. Lines lost
+between two sessions of one publisher may have been either's, so both are labeled and partial.
+**What it cannot say**: lines lost after the last one seen, which only the next line shows.
 
 What arrives while no session has been seen is kept under `None`. It holds counts and trial
 numbers only: no statistic is computed here (the plan's Global Constraints, "Math lives once").
@@ -38,9 +45,10 @@ before its first line. Within a session, what grows is one entry for each trial 
 from __future__ import annotations
 
 import json
+import string
 from dataclasses import dataclass, field, replace
 
-from wl_xonline import labels
+from wl_xonline import labels, lines
 from wl_xonline.labels import Label
 from wl_xonline.stream import Frame
 
@@ -51,6 +59,15 @@ _NOTED = frozenset({"unreadable", "stream_schema", "fell_behind"})
 #: `wlxo run --sessions` (a choice, unmeasured). The rig runs its sessions one after another, so
 #: a few more than one covers a resume after a demo or a test session in between.
 SESSIONS = 8
+
+
+_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def animal_id(name: str | None) -> str | None:
+    """The animal a name is, by wl-xcon's rule (its `animals.animal_id`): A to Z lowercased, every
+    other character as it is. None for no name."""
+    return None if name is None else name.translate(_LOWER)
 
 
 def check_sessions(sessions: object) -> int:
@@ -84,6 +101,10 @@ class _Seen:
     #: Lines whose part 1 could not be read since the last line read: each took a `seq`.
     unread: int = 0
     unseen: list = field(default_factory=list)
+    #: The animal last named, by its ID; each trial at which another was; whether a line named none.
+    animal: str | None = None
+    changes: list = field(default_factory=list)
+    nameless: bool = False
     #: The labels counted by their text (`unreadable`, `stream_schema`), in the order first seen.
     counted: dict = field(default_factory=dict)
 
@@ -102,8 +123,8 @@ class Tracker:
         self._keep = check_sessions(sessions)
         #: Each session's account, the most recently seen last.
         self._sessions: dict[str | None, _Seen] = {}
-        #: Each publisher's last `seq` seen.
-        self._seq: dict[str, int] = {}
+        #: Each publisher's last `seq` seen, and the session of that line.
+        self._seq: dict[str, tuple[int, str]] = {}
         #: Lines dropped on this PC that no `seq` gap has accounted for yet.
         self._local = 0
         #: The subscriber's `fell_behind` as last handed in.
@@ -159,17 +180,21 @@ class Tracker:
         read, which is labeled with why."""
         envelope = frame.envelope
         self.last_received_s = frame.received_s
-        self.current_session = envelope.session
+        before, self.current_session = self.current_session, envelope.session
         seen = self._account(envelope.session)
 
         gap = 0
-        last = self._seq.get(envelope.publisher)
+        last, last_session = self._seq.get(envelope.publisher, (None, None))
         if last is not None and envelope.seq > last + 1:
             gap = envelope.seq - last - 1
             here = min(gap, self._local)
             self._local -= here
             seen.dropped += gap - here
-        self._seq[envelope.publisher] = envelope.seq
+            if last_session != envelope.session and last_session in self._sessions:
+                self._sessions[last_session].dropped += gap - here
+            if before != envelope.session:  # noted (`note`) in the session seen before this one
+                seen.fell_behind += here
+        self._seq[envelope.publisher] = envelope.seq, envelope.session
         restart = seen.publisher is not None and seen.publisher != envelope.publisher
         if restart:
             seen.restarts += 1
@@ -197,6 +222,13 @@ class Tracker:
                 seen.no_line += missing
             elif len(missing) > gap + unread:
                 seen.unknown.append((len(missing) - gap - unread, seen.last_trial, trial))
+        animal = animal_id(lines.subject(line))
+        if animal is None:
+            seen.nameless = True
+        elif animal != seen.animal:
+            if seen.last_trial is not None:
+                seen.changes.append(trial)
+            seen.animal = animal
         seen.last_trial = trial if seen.last_trial is None else max(trial, seen.last_trial)
         self.lines += 1
         return Accepted(frame=frame, line=line)
@@ -225,9 +257,17 @@ class Tracker:
             return None
         return line
 
+    def partial(self, session: str | None) -> bool:
+        """Whether a trial of `session` may not have been seen, or not be known to be its animal's:
+        its counts are then the least they can be. True of a session never seen."""
+        seen = self._sessions.get(session)
+        return seen is None or bool(
+            seen.late_join is not None or seen.unseen or seen.dropped or seen.fell_behind or seen.no_line
+            or seen.unknown or seen.counted or (seen.nameless and seen.animal is not None))
+
     def labels(self, session: str | None) -> tuple[Label, ...]:
         """What `session`'s numbers must be labeled with, in a fixed order: `rig_scored` first,
-        then a demo, a late join, restarts, lines lost on the network and on this PC, trials
+        then a demo, another animal, a late join, restarts, lines lost on the network and on this PC, trials
         with no line, and what could not be read. `None` gives what arrived before any session;
         a session never seen has none."""
         seen = self._sessions.get(session)
@@ -236,6 +276,8 @@ class Tracker:
         said: list[Label] = [] if session is None else [labels.rig_scored()]
         if seen.demo:
             said.append(labels.demo())
+        if seen.changes:
+            said.append(labels.another_animal(seen.changes))
         if seen.late_join is not None:
             said.append(labels.late_join(seen.late_join))
         if seen.restarts:

@@ -66,9 +66,20 @@
           "title": "Block Version",
           "type": "integer"
         },
+        "lower_bounds": {
+          "description": "The metrics that are the least the true number can be, since part of what they count is not known: shown as \"at least\", and never drawn, averaged or compared with another session's.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Lower Bounds",
+          "type": "array"
+        },
         "metrics": {
           "additionalProperties": {
             "anyOf": [
+              {
+                "type": "integer"
+              },
               {
                 "type": "number"
               },
@@ -88,10 +99,18 @@
           "type": "array"
         },
         "schema": {
-          "const": "wl-xeval/block_numbers/1",
-          "default": "wl-xeval/block_numbers/1",
+          "const": "wl-xgameover/block_numbers/1",
+          "default": "wl-xgameover/block_numbers/1",
           "title": "Schema",
           "type": "string"
+        },
+        "session_only": {
+          "description": "The metrics that mean something within this session alone: never drawn, averaged or compared with another session's, nor held to a bound.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Session Only",
+          "type": "array"
         },
         "settings": {
           "additionalProperties": true,
@@ -224,7 +243,7 @@
     },
     "LiveBlock": {
       "additionalProperties": false,
-      "description": "One live block: wl-xeval's entry and numbers for it, the labels on what it was run on\n(`inputs`), its figures, and how the pane lays it out (None: its metrics alone).",
+      "description": "One live block: wl-xgameover's entry and numbers for it, the labels on what it was run on\n(`inputs`), its figures, and how the pane lays it out (None: its metrics alone).",
       "properties": {
         "entry": {
           "$ref": "#/$defs/BlockEntry"
@@ -264,10 +283,16 @@
             }
           ],
           "default": null
+        },
+        "partial": {
+          "description": "Whether a trial of the session may not have been seen when the block ran: every count and total in its numbers is then shown as \"at least\", and every share is over the trials seen.",
+          "title": "Partial",
+          "type": "boolean"
         }
       },
       "required": [
-        "entry"
+        "entry",
+        "partial"
       ],
       "title": "LiveBlock",
       "type": "object"
@@ -307,12 +332,59 @@
       "title": "PaneHint",
       "type": "object"
     },
+    "RecentTrial": {
+      "additionalProperties": false,
+      "description": "One trial as the rig's line gives it. Nothing here is computed: `rig_rt_s` is the rig's own.",
+      "properties": {
+        "condition": {
+          "description": "The trial's condition; empty where it has none.",
+          "title": "Condition",
+          "type": "string"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The rig's own online scoring; null where the rig gave none.",
+          "title": "Outcome"
+        },
+        "rig_rt_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The rig's own online estimate of the reaction time, in seconds, counted in display frames; nobody has measured how good it is, and the session's reaction times are the offline ones. Show it as the rig's estimate. Null where the trial has none (no go, no response, a break before the answer, a catch trial), never 0. What it runs from and to is the task's own, so compare it within one task only.",
+          "title": "Rig Rt S"
+        },
+        "trial_number": {
+          "title": "Trial Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "trial_number",
+        "condition"
+      ],
+      "title": "RecentTrial",
+      "type": "object"
+    },
     "RunnerInfo": {
       "additionalProperties": false,
-      "description": "What ran the live blocks: this package's and wl-xeval's versions, and the wl-xtasks commit\nwhose declarations were read (None where it is not known).",
+      "description": "What ran the live blocks: this package's and wl-xgameover's versions, and the wl-xtasks commit\nwhose declarations were read (None where it is not known).",
       "properties": {
-        "wl_xeval_version": {
-          "title": "Wl Xeval Version",
+        "wl_xgameover_version": {
+          "title": "Wl Xgameover Version",
           "type": "string"
         },
         "wl_xonline_version": {
@@ -334,14 +406,14 @@
       },
       "required": [
         "wl_xonline_version",
-        "wl_xeval_version"
+        "wl_xgameover_version"
       ],
       "title": "RunnerInfo",
       "type": "object"
     },
     "SessionInfo": {
       "additionalProperties": false,
-      "description": "The session the views are of: its id as the rig names it, its animal (None where no line\nsaid), and whether the rig says it is a demo.",
+      "description": "The session the views are of: its id as the rig names it, its animal (None where no line\nsaid), and whether the rig says it is a demo. When a session's lines name another animal, this is\nthe last named, and the tasks are its own.",
       "properties": {
         "demo": {
           "title": "Demo",
@@ -434,7 +506,7 @@
     },
     "TaskView": {
       "additionalProperties": false,
-      "description": "One task of the session: its declaration's version (None with none read), the trials seen,\nwhat is said of the task itself (`no_declaration`, `declaration_refused`, `no_live_blocks`),\nand its live blocks as last run.",
+      "description": "One task of the session, for the animal `session.subject` names: its declaration's version\n(None with none read), the trials seen, what is said of the task itself (`no_declaration`,\n`declaration_refused`, `no_live_blocks`), its last trials, and its live blocks as last run.",
       "properties": {
         "blocks": {
           "items": {
@@ -442,6 +514,12 @@
           },
           "title": "Blocks",
           "type": "array"
+        },
+        "calibration_trials": {
+          "default": 0,
+          "description": "Dots of the eye calibration shown again partway through the task's runs: in no count of the task.",
+          "title": "Calibration Trials",
+          "type": "integer"
         },
         "declaration_version": {
           "anyOf": [
@@ -462,25 +540,46 @@
           "title": "Labels",
           "type": "array"
         },
+        "partial": {
+          "description": "Whether a trial of the session may not have been seen (joined late, lines lost or unreadable, a trial that wrote no line): every count here is then shown as \"at least\". The labels say why.",
+          "title": "Partial",
+          "type": "boolean"
+        },
+        "recent": {
+          "description": "The last 50 of the trials seen, oldest first.",
+          "items": {
+            "$ref": "#/$defs/RecentTrial"
+          },
+          "title": "Recent",
+          "type": "array"
+        },
         "task": {
           "title": "Task",
           "type": "string"
         },
         "trials_seen": {
+          "description": "The task's own trials seen, of this animal. A block's numbers are of those seen when it last ran.",
           "title": "Trials Seen",
+          "type": "integer"
+        },
+        "uncounted_trials": {
+          "default": 0,
+          "description": "Trials ended because another animal came to the screen: they count for neither animal, so in no other count here.",
+          "title": "Uncounted Trials",
           "type": "integer"
         }
       },
       "required": [
         "task",
-        "trials_seen"
+        "trials_seen",
+        "partial"
       ],
       "title": "TaskView",
       "type": "object"
     }
   },
   "additionalProperties": false,
-  "description": "What a live-analysis PC answers on GET /views: the trial stream as it sees it, the session it is receiving, what every number must be labeled with, and each task's live blocks, run by wl-xeval's own code on the trials seen. A live view, never the session's report. The wl-xeval models it embeds keep their own schemas, whose bounds are their files' in wl-xeval's report tree, not this answer's. At most 131072 bytes (VIEWS_MAX_BYTES, an engineering default sized from measured shapes): the live PC refuses a larger answer whole, never cutting it.",
+  "description": "What a live-analysis PC answers on GET /views: the trial stream as it sees it, the session it is receiving, what every number must be labeled with, and each task's live blocks, run by wl-xgameover's own code on the trials seen. A live view, never the session's report. The wl-xgameover models it embeds keep their own schemas, whose bounds are their files' in wl-xgameover's report tree, not this answer's. At most 131072 bytes (VIEWS_MAX_BYTES, an engineering default sized from measured shapes): the live PC refuses a larger answer whole, never cutting it.",
   "properties": {
     "labels": {
       "items": {

@@ -59,7 +59,7 @@ def test_the_package_imports():
 
 
 def test_the_license_is_wl_xcons(xcon_root):
-    """The same Apache-2.0 text as wl-xcon's, wl-xtasks' and wl-xeval's, byte for byte."""
+    """The same Apache-2.0 text as wl-xcon's, wl-xtasks' and wl-xgameover's, byte for byte."""
     assert (ROOT / "LICENSE").read_bytes() == (xcon_root / "LICENSE").read_bytes()
 
 
@@ -181,8 +181,8 @@ def test_the_copied_constants_name_this_package():
     assert coverage["run"]["source"] == "wl_xonline"
 
 
-def test_wl_xeval_is_pinned_at_one_commit_everywhere(xeval_root):
-    """`pyproject.toml` installs wl-xeval at a commit, `wl.yaml` records it as `pinned_at`, and CI
+def test_wl_xgameover_is_pinned_at_one_commit_everywhere(xgameover_root):
+    """`pyproject.toml` installs wl-xgameover at a commit, `wl.yaml` records it as `pinned_at`, and CI
     checks the same commit out for its session fixtures in every job: the tests read the fixtures of
     the code they run. The checkout found here is at that commit too."""
     import tomllib
@@ -191,16 +191,16 @@ def test_wl_xeval_is_pinned_at_one_commit_everywhere(xeval_root):
 
     dependencies = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     pins = [match[1] for dependency in dependencies
-            if (match := re.fullmatch(r"wl-xeval @ git\+https://github\.com/westerberg-lab-be/wl-xeval\.git@"
+            if (match := re.fullmatch(r"wl-xgameover @ git\+https://github\.com/westerberg-lab-be/wl-xgameover\.git@"
                                       r"([0-9a-f]{40})", dependency))]
     assert len(pins) == 1, dependencies
     (pin,) = pins
     manifest = yaml.safe_load((ROOT / "wl.yaml").read_text(encoding="utf-8"))
-    assert [item.get("pinned_at") for item in manifest["requires"] if item["name"] == "wl-xeval"] == [pin]
+    assert [item.get("pinned_at") for item in manifest["requires"] if item["name"] == "wl-xgameover"] == [pin]
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     for name, job in workflow["jobs"].items():
         checkouts = [step["with"] for step in job["steps"]
-                     if step.get("with", {}).get("repository") == "westerberg-lab-be/wl-xeval"]
-        assert checkouts == [{"repository": "westerberg-lab-be/wl-xeval", "ref": pin, "path": "wl-xeval"}], name
-    head = subprocess.run(["git", "-C", str(xeval_root), "rev-parse", "HEAD"], capture_output=True, text=True)
-    assert head.stdout.strip() == pin, f"the wl-xeval checkout at {xeval_root} is at {head.stdout.strip()}, not {pin}"
+                     if step.get("with", {}).get("repository") == "westerberg-lab-be/wl-xgameover"]
+        assert checkouts == [{"repository": "westerberg-lab-be/wl-xgameover", "ref": pin, "path": "wl-xgameover"}], name
+    head = subprocess.run(["git", "-C", str(xgameover_root), "rev-parse", "HEAD"], capture_output=True, text=True)
+    assert head.stdout.strip() == pin, f"the wl-xgameover checkout at {xgameover_root} is at {head.stdout.strip()}, not {pin}"

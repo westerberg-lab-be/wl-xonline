@@ -15,7 +15,7 @@ import socket
 from pathlib import Path
 
 import pytest
-from wl_xeval.report import BlockEntry
+from wl_xgameover.report import BlockEntry
 
 from wl_xonline import httpd, views
 from wl_xonline.httpd import PNG_SIGNATURE
@@ -36,13 +36,13 @@ def _views(*, receiving: bool = True, session: bool = True, age: float | None = 
            seen: int = 3) -> Views:
     refs = [FigureRef(name=name, title=name, alt=name, href=f"/views/popout_search/outcome_grid/{name}.png")
             for name in figures]
-    block = LiveBlock(entry=BlockEntry(name="outcome_grid", version=1, status="ran"), inputs=[rig_scored()],
+    block = LiveBlock(entry=BlockEntry(name="outcome_grid", version=1, status="ran"), partial=False, inputs=[rig_scored()],
                       figures=refs)
-    return Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xeval_version="0.0.1"),
+    return Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xgameover_version="0.0.1"),
                  stream=StreamState(endpoint="tcp://rig:5600", receiving=receiving, lines=seen,
                                     last_line_age_s=age),
                  session=SessionInfo(id="2027-01-14_01", subject="REFERENCE", demo=False) if session else None,
-                 labels=[rig_scored()], tasks=[TaskView(task="popout_search", trials_seen=seen, blocks=[block])])
+                 labels=[rig_scored()], tasks=[TaskView(task="popout_search", trials_seen=seen, partial=False, blocks=[block])])
 
 
 class _Render:
@@ -116,14 +116,14 @@ def test_no_token_or_a_wrong_one_is_401_and_the_token_is_never_echoed(served):
     assert _ask(server, "GET", "/views", GOOD)[0] == 200
 
 
-def _runner(tmp_path, xeval_sessions):
+def _runner(tmp_path, xgameover_sessions):
     root = tmp_path / "xtasks"
     declaration = root / "tasks" / "popout_search" / "analysis.toml"
     declaration.parent.mkdir(parents=True)
     declaration.write_text((DECLARATIONS / "popout_live.toml").read_text(encoding="utf-8"), encoding="utf-8")
     tracker = Tracker()
     runner = LiveRunner(root, every_trials=1, tracker=tracker)
-    folder = xeval_sessions["popout-standard/sessions/2027-01-14_01"]
+    folder = xgameover_sessions["popout-standard/sessions/2027-01-14_01"]
     lines = (folder / "xcon" / "trials.jsonl").read_bytes().splitlines()
     for seq, line in enumerate(lines):
         runner.add(tracker.see(Frame(Envelope(1, "a1b2c3d4e5f60718", seq, "2027-01-14_01", "popout_search",
@@ -132,10 +132,10 @@ def _runner(tmp_path, xeval_sessions):
     return runner
 
 
-def test_only_get_and_head(served, tmp_path, xeval_sessions):
+def test_only_get_and_head(served, tmp_path, xgameover_sessions):
     """Every other method, named or not, on every route, with the right token and a body, is one
     JSON 405 naming GET and HEAD; nothing the runner holds changes, and no figure is made."""
-    runner = _runner(tmp_path, xeval_sessions)
+    runner = _runner(tmp_path, xgameover_sessions)
     before = runner.snapshot()
     asked = []
 
@@ -144,7 +144,7 @@ def test_only_get_and_head(served, tmp_path, xeval_sessions):
         return runner.figure(task, block, figure)
 
     info, tasks = before
-    current = Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xeval_version="0.0.1"),
+    current = Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xgameover_version="0.0.1"),
                     stream=StreamState(endpoint="tcp://rig:5600", receiving=True, lines=3), session=info,
                     tasks=tasks)
     server, _, _ = served(current, render)

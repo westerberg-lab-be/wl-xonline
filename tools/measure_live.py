@@ -18,7 +18,7 @@ measured shapes" (wl.works' ask (b)). This script:
    interval, so a refresh is due there and nowhere else; **each such refresh is timed on its
    own** (XO-009: the blocks run on a refresh, never on a line);
 3. after the last line, measures the bytes of `GET /views`'s answer (`views.dump`) and of each
-   figure's PNG (wl-xeval's `render_png`), as `wlxo run` would serve them; the views' bytes are
+   figure's PNG (wl-xgameover's `render_png`), as `wlxo run` would serve them; the views' bytes are
    also read after each refresh, and the largest kept.
 
 It writes `docs/measurements/<host-label>/<date>-live-runner.md`. **That file is the only place a
@@ -28,7 +28,7 @@ number about the live runner's cost may appear.**
 session, the same declaration placed as `popout_search`'s in a wl-xtasks tree of its own, and the
 wl-xcon checkout given (it needs the trial stream), one check timed with `time.perf_counter_ns`
 around the call. It writes `<date>-live-check.md` beside the runner's, the only place the check's
-time may appear. wl-xeval's rig-record reader imports wl-preproc: put its checkout on `PYTHONPATH`.
+time may appear. wl-xgameover's rig-record reader imports wl-xsavefile: put its checkout on `PYTHONPATH`.
 
 **What this is not.** Not the live PC's measurement (the live PC is not bought; XO-001), and not a
 latency: the elapsed time the analysis thread spends in `add`, on the machine it ran on, under
@@ -104,7 +104,7 @@ def simulate(xcon: Path, library: Path, folder: Path, trials: int) -> Path:
 
 def _views(tracker: Tracker, runner: LiveRunner) -> Views:
     info, tasks = runner.snapshot()
-    return Views(runner=RunnerInfo(wl_xonline_version="measure", wl_xeval_version="measure"),
+    return Views(runner=RunnerInfo(wl_xonline_version="measure", wl_xgameover_version="measure"),
                  stream=StreamState(endpoint="tcp://127.0.0.1:0", receiving=True, publisher=PUBLISHER,
                                     stream_schema=1, lines=tracker.lines, last_line_age_s=0.0),
                  session=info, labels=list(tracker.labels(SESSION)), tasks=tasks)
@@ -122,7 +122,7 @@ def _row(name: str, values_ns: list[int]) -> str:
 
 
 def measure(lines_path: Path, every: int) -> dict:
-    from wl_xeval.figures import render_png
+    from wl_xgameover.figures import render_png
 
     raw = [line for line in lines_path.read_bytes().splitlines() if line.strip()]
     due = {count for count in CHECKPOINTS if count <= len(raw)} | {len(raw)}
@@ -173,19 +173,19 @@ def _package(name: str) -> str:
         return "not installed"
 
 
-def _xeval() -> str:
-    """wl-xeval as imported: its version, and the commit of the checkout it came from, said dirty
+def _xgameover() -> str:
+    """wl-xgameover as imported: its version, and the commit of the checkout it came from, said dirty
     when that checkout has changes, or where it was installed from when it is no checkout."""
-    import wl_xeval
+    import wl_xgameover
 
-    where = Path(wl_xeval.__file__).resolve().parent.parent
+    where = Path(wl_xgameover.__file__).resolve().parent.parent
     head = subprocess.run(["git", "-C", str(where), "rev-parse", "HEAD"], capture_output=True, text=True,
                           check=False)
     if head.returncode != 0:
-        return f"{wl_xeval.__version__}, installed at `{where}`"
-    dirty = subprocess.run(["git", "-C", str(where), "status", "--porcelain", "--", "wl_xeval"],
+        return f"{wl_xgameover.__version__}, installed at `{where}`"
+    dirty = subprocess.run(["git", "-C", str(where), "status", "--porcelain", "--", "wl_xgameover"],
                            capture_output=True, text=True, check=False).stdout.strip()
-    return f"{wl_xeval.__version__} at `{head.stdout.strip()}`{' with uncommitted changes' if dirty else ''}"
+    return f"{wl_xgameover.__version__} at `{head.stdout.strip()}`{' with uncommitted changes' if dirty else ''}"
 
 
 def write(result: dict, *, label: str, trials: int, every: int, command: str, loads: tuple, out: Path) -> Path:
@@ -214,7 +214,7 @@ def write(result: dict, *, label: str, trials: int, every: int, command: str, lo
 **Date:** {date}.
 **Command:** `{command}`.
 **Code:** `tools/measure_live.py`, `wl_xonline/live.py` and `wl_xonline/views.py` as committed with this document;
-wl-xeval {_xeval()}.
+wl-xgameover {_xgameover()}.
 **Machine:** {platform.platform()}, {platform.machine()}, {os.cpu_count()} CPUs.
 **Python:** {platform.python_version()} ({platform.python_implementation()}); **matplotlib:** {_package("matplotlib")};
 **numpy:** {_package("numpy")}; **pydantic:** {_package("pydantic")}.
@@ -247,7 +247,7 @@ and runs both blocks on every line seen (Call 4), drawing their figures (not ren
 
 After the last line ({", ".join(str(seen) for seen in result["trials_seen"])} trials seen): `GET /views`'s answer (`views.dump`), one task,
 **{result["views_final"]:,} bytes**; the largest read along the way, **{result["views_largest"]:,} bytes**. Each
-figure's PNG (wl-xeval's `render_png`, its own size and resolution):
+figure's PNG (wl-xgameover's `render_png`, its own size and resolution):
 
 | figure | bytes |
 |---|---|
@@ -285,7 +285,7 @@ def write_gate(result: dict, *, label: str, trials: int, command: str, loads: tu
 
 **Date:** {date}.
 **Command:** `{command}`.
-**Code:** `tools/measure_live.py` and `wl_xonline/gate.py` as committed with this document; wl-xeval {_xeval()}.
+**Code:** `tools/measure_live.py` and `wl_xonline/gate.py` as committed with this document; wl-xgameover {_xgameover()}.
 **Machine:** {platform.platform()}, {platform.machine()}, {os.cpu_count()} CPUs.
 **Python:** {platform.python_version()} ({platform.python_implementation()}).
 **Load:** one-minute load average {loads[0]:.1f} before and {loads[1]:.1f} after (`os.getloadavg`), not controlled.
@@ -296,7 +296,7 @@ A simulated session of the pop-out search (wl-xtasks `tasks/popout_search.py`, i
 seed 5; {result["lines"]} lines) on wl-xcon's simulators, run by `wlx run` headless and unpaced with the stream off;
 then one `check_live("popout_search", ...)` on it, with the pop-out's test declaration (`outcome_grid` online,
 `behavior_summary` both): the declaration loaded, the session replayed through the rig's framing and run, its rows
-and numbers held to wl-xeval's rig-record reader and blocks, and the session streamed over a real
+and numbers held to wl-xgameover's rig-record reader and blocks, and the session streamed over a real
 `ZmqTrialStream` on loopback and run again. Timed once with `time.perf_counter_ns` around the call.
 
 | lines | check (s) | its line |

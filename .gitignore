@@ -12,10 +12,10 @@ htmlcov/
 .mutate-in-progress.json
 
 # Neighboring checkouts, inside the repository where CI (or a worktree) puts them
-/wl-preproc/
+/wl-xsavefile/
 /wl-xtasks/
 /wl-xcon/
-/wl-xeval/
+/wl-xgameover/
 
 # Plans' ledgers and drafts: working state, never the record
 .superpowers/

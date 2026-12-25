@@ -4,19 +4,19 @@ their byte bounds and `PANE_HINTS` (its Task 6).
 
 Every model forbids a key it does not name (`extra="forbid"`) and is frozen: the analysis thread
 builds a new `Views` and swaps it in whole, and the HTTP threads only read it. A block's entry and
-numbers are wl-xeval's own models (`wl_xeval.report.BlockEntry`, `BlockNumbers`), so a live block
+numbers are wl-xgameover's own models (`wl_xgameover.report.BlockEntry`, `BlockNumbers`), so a live block
 reads as the report's block does. A label is `labels.Label`, its sentence shown as given.
 
 **Strict JSON.** `dump` writes what `GET /views` answers: UTF-8, compact, NaN and infinity as null
-(wl-xeval's `plain_json`), anything else that is not plain JSON refused (`allow_nan=False`).
+(wl-xgameover's `plain_json`), anything else that is not plain JSON refused (`allow_nan=False`).
 
 **Byte bounds** (wl.works' ask (b), answered 2026-12-06). `views.json` states `x-max-bytes` on the
 answer to `GET /views` (`VIEWS_MAX_BYTES`, at its top) and on each figure's PNG (`FIGURE_MAX_BYTES`,
 on `FigureRef`), so wl.works sets its caps from them. They are engineering defaults, not
 measurements: each is a shape `tools/measure_live.py` measured, with headroom, as the comment on
 them says. The server refuses an answer over its bound whole, naming it, and never cuts it
-(`httpd.py`). The wl-xeval models a view embeds keep their own schemas, whose `x-max-bytes` are
-their files' in wl-xeval's report tree (`numbers.json`, a figure's file), not a live answer's.
+(`httpd.py`). The wl-xgameover models a view embeds keep their own schemas, whose `x-max-bytes` are
+their files' in wl-xgameover's report tree (`numbers.json`, a figure's file), not a live answer's.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from wl_xeval.report import BlockEntry, BlockNumbers, plain_json
+from wl_xgameover.report import BlockEntry, BlockNumbers, plain_json
 
 from wl_xonline.labels import Label
 
@@ -45,7 +45,7 @@ SCHEMA_FILE = "views.json"
 #: - a figure's PNG: 65,731 bytes at most (`behavior_summary`'s `over_session`, at 5000 trials), so
 #:   512 KiB is about 8 times that.
 #: Measured on a development Mac (`docs/measurements/dev-machine/2026-12-06-live-runner.md`); sizes
-#: do not depend on the machine, but they do on wl-xeval's figures, so a pin bump re-measures them.
+#: do not depend on the machine, but they do on wl-xgameover's figures, so a pin bump re-measures them.
 VIEWS_MAX_BYTES = 128 * 1024
 FIGURE_MAX_BYTES = 512 * 1024
 
@@ -60,12 +60,17 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
 
+#: How many of a task's last trials a view shows: an engineering default, as many as the lab's
+#: declarations' "last n" (`behavior_summary`'s `last_n`, 50).
+RECENT_TRIALS = 50
+
+
 class RunnerInfo(_Model):
-    """What ran the live blocks: this package's and wl-xeval's versions, and the wl-xtasks commit
+    """What ran the live blocks: this package's and wl-xgameover's versions, and the wl-xtasks commit
     whose declarations were read (None where it is not known)."""
 
     wl_xonline_version: str
-    wl_xeval_version: str
+    wl_xgameover_version: str
     xtasks_commit: str | None = None
 
 
@@ -83,7 +88,8 @@ class StreamState(_Model):
 
 class SessionInfo(_Model):
     """The session the views are of: its id as the rig names it, its animal (None where no line
-    said), and whether the rig says it is a demo."""
+    said), and whether the rig says it is a demo. When a session's lines name another animal, this is
+    the last named, and the tasks are its own."""
 
     id: str
     subject: str | None = None
@@ -115,24 +121,51 @@ class PaneHint(_Model):
 
 
 class LiveBlock(_Model):
-    """One live block: wl-xeval's entry and numbers for it, the labels on what it was run on
+    """One live block: wl-xgameover's entry and numbers for it, the labels on what it was run on
     (`inputs`), its figures, and how the pane lays it out (None: its metrics alone)."""
 
     entry: BlockEntry
     numbers: BlockNumbers | None = None
+    partial: bool = Field(description=(
+        "Whether a trial of the session may not have been seen when the block ran: every count and total in its "
+        "numbers is then shown as \"at least\", and every share is over the trials seen."))
     inputs: list[Label] = Field(default_factory=list)
     figures: list[FigureRef] = Field(default_factory=list)
     pane: PaneHint | None = None
 
 
+class RecentTrial(_Model):
+    """One trial as the rig's line gives it. Nothing here is computed: `rig_rt_s` is the rig's own."""
+
+    trial_number: int
+    condition: str = Field(description="The trial's condition; empty where it has none.")
+    outcome: str | None = Field(None, description="The rig's own online scoring; null where the rig gave none.")
+    rig_rt_s: float | None = Field(None, description=(
+        "The rig's own online estimate of the reaction time, in seconds, counted in display frames; nobody has "
+        "measured how good it is, and the session's reaction times are the offline ones. Show it as the rig's "
+        "estimate. Null where the trial has none (no go, no response, a break before the answer, a catch trial), "
+        "never 0. What it runs from and to is the task's own, so compare it within one task only."))
+
+
 class TaskView(_Model):
-    """One task of the session: its declaration's version (None with none read), the trials seen,
-    what is said of the task itself (`no_declaration`, `declaration_refused`, `no_live_blocks`),
-    and its live blocks as last run."""
+    """One task of the session, for the animal `session.subject` names: its declaration's version
+    (None with none read), the trials seen, what is said of the task itself (`no_declaration`,
+    `declaration_refused`, `no_live_blocks`), its last trials, and its live blocks as last run."""
 
     task: str
     declaration_version: str | None = None
-    trials_seen: int
+    trials_seen: int = Field(description=(
+        "The task's own trials seen, of this animal. A block's numbers are of those seen when it last ran."))
+    partial: bool = Field(description=(
+        "Whether a trial of the session may not have been seen (joined late, lines lost or unreadable, a trial that "
+        "wrote no line): every count here is then shown as \"at least\". The labels say why."))
+    calibration_trials: int = Field(0, description=(
+        "Dots of the eye calibration shown again partway through the task's runs: in no count of the task."))
+    uncounted_trials: int = Field(0, description=(
+        "Trials ended because another animal came to the screen: they count for neither animal, so in no other "
+        "count here."))
+    recent: list[RecentTrial] = Field(default_factory=list, description=(
+        f"The last {RECENT_TRIALS} of the trials seen, oldest first."))
     labels: list[Label] = Field(default_factory=list)
     blocks: list[LiveBlock] = Field(default_factory=list)
 
@@ -143,8 +176,8 @@ class Views(_Model):
     model_config = ConfigDict(json_schema_extra=_bounded(
         "VIEWS_MAX_BYTES", VIEWS_MAX_BYTES, "What a live-analysis PC answers on GET /views: the trial stream as "
         "it sees it, the session it is receiving, what every number must be labeled with, and each task's live "
-        "blocks, run by wl-xeval's own code on the trials seen. A live view, never the session's report. The "
-        "wl-xeval models it embeds keep their own schemas, whose bounds are their files' in wl-xeval's report "
+        "blocks, run by wl-xgameover's own code on the trials seen. A live view, never the session's report. The "
+        "wl-xgameover models it embeds keep their own schemas, whose bounds are their files' in wl-xgameover's report "
         "tree, not this answer's."))
 
     schema_: Literal[1] = Field(VIEWS_SCHEMA, alias="schema")

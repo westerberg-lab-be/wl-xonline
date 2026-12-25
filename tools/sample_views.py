@@ -34,7 +34,7 @@ for _path in (ROOT, ROOT / "tools"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-import wl_xeval  # noqa: E402
+import wl_xgameover  # noqa: E402
 from measure_live import DECLARATION, simulate  # noqa: E402
 
 from wl_xonline import __version__, httpd, views  # noqa: E402
@@ -62,7 +62,7 @@ def _built(lines: list[bytes], xtasks: Path, *, session: str, demo: bool = False
         runner.add(accepted)
     runner.finish()
     info, tasks = runner.snapshot()
-    return Views(runner=RunnerInfo(wl_xonline_version=__version__, wl_xeval_version=wl_xeval.__version__),
+    return Views(runner=RunnerInfo(wl_xonline_version=__version__, wl_xgameover_version=wl_xgameover.__version__),
                  stream=StreamState(endpoint=ENDPOINT, receiving=receiving, publisher=PUBLISHER, stream_schema=1,
                                     lines=tracker.lines, last_line_age_s=age),
                  session=info, labels=list(tracker.labels(session)), tasks=tasks)

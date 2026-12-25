@@ -9,12 +9,12 @@ Tasks 6 and 7).
 
 **`wlxo check`** is check 10 of the integration gate (`gate.py`): the task's live blocks on the
 simulated session folders given, replayed through the rig's framing from the wl-xcon checkout
-given, streamed over loopback, and held to wl-xeval's numbers. It prints one line, `check 10 (live
+given, streamed over loopback, and held to wl-xgameover's numbers. It prints one line, `check 10 (live
 analysis): passed: ...` or `... failed: <why>`, and exits 0 on a pass and 1 on a fail.
 
 **`wlxo run`** reads the rig's trial stream as a listed reader (`--stream-key`, the reader's key
 file `wlx trial-stream-key reader` made on the rig; the PI's "Require a key", 2026-12-06), runs
-each task's live blocks with wl-xeval's code on the lines seen, and serves the views read-only
+each task's live blocks with wl-xgameover's code on the lines seen, and serves the views read-only
 (`httpd.py`) behind the token in `--token-file`. Three threads, as the plan's "Threads on the live
 PC": the subscriber's, which never blocks on the analysis; this one, the analysis, which owns the
 tracker and the live runner and swaps in each new view whole; and the HTTP server's. It sends
@@ -151,7 +151,7 @@ def _parser() -> argparse.ArgumentParser:
     run = commands.add_parser(
         "run", help="read the rig's trial stream, run each task's live blocks, and serve the views read-only",
         description="Read the rig's trial stream as a listed reader, run each task's live blocks with "
-        "wl-xeval's code on the lines seen, and serve GET /health, GET /views and the views' figures, "
+        "wl-xgameover's code on the lines seen, and serve GET /health, GET /views and the views' figures, "
         "read-only, behind a bearer token. It sends nothing to the rig.")
     run.add_argument("--stream", required=True, metavar="ENDPOINT",
                      help="the rig's trial stream, a tcp:// endpoint (its --trial-stream)")
@@ -192,7 +192,7 @@ def _parser() -> argparse.ArgumentParser:
         "check", help="check 10 of the integration gate: a task's live blocks on its simulated sessions",
         description="Check 10 of the integration gate: the task's declaration marks at least one live block; "
         "its live blocks run on each simulated session replayed through the rig's own framing and on one "
-        "streamed over loopback, none failing; and they equal wl-xeval's where the inputs are the same. One "
+        "streamed over loopback, none failing; and they equal wl-xgameover's where the inputs are the same. One "
         "line; exit 0 on a pass, 1 on a fail.")
     check.add_argument("task", metavar="TASK", help="the task's declared name, as tasks/TASK/analysis.toml")
     check.add_argument("--xtasks", required=True, type=Path, metavar="DIR",
@@ -225,12 +225,12 @@ class _Live:
 
     def __init__(self, *, endpoint: str, xtasks: Path, every_trials: int, sessions: int, quiet_after: float,
                  refresh: float = REFRESH_S, clock=time.monotonic) -> None:
-        import wl_xeval
+        import wl_xgameover
 
         self.tracker = Tracker(sessions=sessions)
         self.runner = LiveRunner(xtasks, every_trials=every_trials, tracker=self.tracker, sessions=sessions,
                                  refresh_s=refresh, clock=clock)
-        self._info = RunnerInfo(wl_xonline_version=__version__, wl_xeval_version=wl_xeval.__version__,
+        self._info = RunnerInfo(wl_xonline_version=__version__, wl_xgameover_version=wl_xgameover.__version__,
                                 xtasks_commit=_commit(xtasks))
         self._endpoint, self._quiet, self._clock = endpoint, quiet_after, clock
         self._envelope = None
@@ -274,14 +274,14 @@ class _Live:
         return built.model_copy(update={"stream": stream_})
 
     def render(self, task: str, block: str, name: str):
-        """`httpd.Render`: the figure's key and how to make its PNG, by wl-xeval's own renderer."""
+        """`httpd.Render`: the figure's key and how to make its PNG, by wl-xgameover's own renderer."""
         found = self.runner.figure(task, block, name)
         if found is None:
             return None
         key, figure = found
 
         def make() -> bytes:
-            from wl_xeval.figures import render_png  # here: only a figure asked for loads matplotlib
+            from wl_xgameover.figures import render_png  # here: only a figure asked for loads matplotlib
 
             return render_png(figure.figure)
 

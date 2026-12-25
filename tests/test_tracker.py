@@ -67,7 +67,7 @@ def test_the_label_kinds_are_the_designs():
     assert LABEL_KINDS == frozenset({
         "rig_scored", "late_join", "dropped", "no_line", "restarted", "unreadable",
         "fell_behind", "stream_schema", "no_declaration", "declaration_refused",
-        "no_live_blocks", "demo",
+        "no_live_blocks", "demo", "another_animal",
     })
 
 
@@ -222,6 +222,80 @@ def test_a_drop_across_sessions_is_still_a_drop_from_that_publisher(frame):
 
 def test_a_session_never_seen_has_no_labels():
     assert Tracker().labels(S1) == ()
+
+
+def test_lines_lost_between_two_sessions_may_be_either_ones(frame):
+    """A gap shown by the first line of another session: the lost lines may have been the last of
+    the one before, so both are labeled and neither's counts are taken as whole."""
+    tracker = Tracker()
+    _feed(tracker, [frame(1, seq=0), frame(2, seq=1)])
+    assert tracker.partial(S1) is False
+    tracker.see(frame(1, seq=4, session=S2))
+    for session in (S1, S2):
+        assert _one(tracker, "dropped", session).count == 2
+        assert tracker.partial(session) is True
+
+
+def test_lines_this_pc_dropped_are_said_in_the_session_that_shows_the_gap(frame):
+    """Dropped here while another session was the last seen: the session back again is missing trials
+    3 and 4, and says why."""
+    tracker = Tracker()
+    tracker.take(frame(1, seq=0), 0)
+    tracker.take(frame(2, seq=1), 0)
+    tracker.take(frame(1, seq=2, session=S2), 0)
+    tracker.take(frame(5, seq=5), 2)
+    assert _one(tracker, "fell_behind", S2).count == 2 and _one(tracker, "fell_behind").count == 2
+    assert tracker.partial(S1) is True and "dropped" not in _kinds(tracker)
+
+
+def test_partial_is_whether_a_trial_may_not_have_been_seen(frame):
+    """Every way a trial of a session is missed marks it, a session never seen too; a restart with
+    nothing missing, a demo and another animal do not."""
+    whole = [frame(1, seq=0), frame(2, seq=1)]
+    ways = {
+        "whole": (whole, False),
+        "a demo": ([frame(1, seq=0, demo=True)], False),
+        "restarted, none missing": ([*whole, frame(3, seq=0, publisher=P2)], False),
+        "restarted, some missing": ([*whole, frame(5, seq=0, publisher=P2)], True),
+        "joined late": ([frame(2, seq=1)], True),
+        "lost on the network": ([*whole, frame(4, seq=3)], True),
+        "wrote no line": ([*whole, frame(4, seq=2)], True),
+        "unreadable": ([*whole, frame(line="{", seq=2)], True),
+    }
+    for name, (frames, partial) in ways.items():
+        tracker = Tracker()
+        _feed(tracker, frames)
+        assert tracker.partial(S1) is partial, name
+    behind = Tracker()
+    behind.take(whole[0], 0)
+    behind.take(None, 1)
+    assert behind.partial(S1) is True
+    some = Tracker()  # one line lost and three trials missing: which wrote none is not known
+    _feed(some, [frame(1, seq=0), frame(6, seq=2)])
+    assert some.partial(S1) is True
+    assert Tracker().partial(S1) is True
+
+
+def test_the_animal_changing_is_said_once_for_each_change(frame):
+    """By the animal's ID, A to Z lowercased (wl-xcon's rule); a line naming none changes nothing."""
+    def line(trial: int, subject) -> str:
+        return json.dumps({"trial_number": trial, "outcome": "correct", "subject": subject})
+
+    tracker = Tracker()
+    _feed(tracker, [frame(line=line(n, name), seq=n - 1) for n, name in enumerate(
+        ("Ziggy", "ziggy", None, "ziggy", "bowie", "bowie"), start=1)])
+    said = _one(tracker, "another_animal")
+    assert (said.trials, said.count) == ((5,), 1)
+    assert tracker.partial(S1) is True  # the line naming none could be either's
+    named = Tracker()
+    _feed(named, [frame(line=line(1, "ziggy"), seq=0), frame(line=line(2, "bowie"), seq=1)])
+    assert named.partial(S1) is False
+    unnamed = Tracker()  # no line of the session names any: there is no one else's to tell apart
+    _feed(unnamed, [frame(1, seq=0), frame(2, seq=1)])
+    assert unnamed.partial(S1) is False and "another_animal" not in _kinds(unnamed)
+    later = Tracker()
+    _feed(later, [frame(1, seq=0), frame(line=line(2, "ziggy"), seq=1)])
+    assert _one(later, "another_animal").trials == (2,) and later.partial(S1) is True
 
 
 # --- The schema and unreadable frames -----------------------------------------------------

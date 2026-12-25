@@ -11,14 +11,13 @@ trial:
   `late_join` (a reader that joins after the first lines were sent is said to, never hidden);
 - `outcome_grid`'s cells sum to `trials_seen`, and its inputs hold `rig_scored`;
 - `GET /health` names the session as the rig names it, its subject and that it is no demo;
-- a figure fetched is the one wl-xeval's code draws from the same lines, and it passes
+- a figure fetched is the one wl-xgameover's code draws from the same lines, and it passes
   `polish_problems`: the bytes fetched are `render_png` of a figure rebuilt here from the record,
   which renders to the same bytes each time;
 - **the rig has no command socket to see a connection on**: `wlx run` runs without `--link`, so it
   opens none, and the live PC reads all it needs from the stream alone.
 
-**Needs wl-xcon's trial stream** (the `trialstream` fixture: on wl-xcon's `trial-stream` branch
-until it merges, XO-006) and wl-xtasks' pop-out task.
+**Needs wl-xcon's trial stream** (the `trialstream` fixture) and wl-xtasks' pop-out task.
 """
 
 from __future__ import annotations
@@ -104,7 +103,7 @@ class _Lines:
 
 def _rebuilt(xtasks: Path, lines: list[bytes], first: int):
     """The live runner of this test's own, fed the record's lines from trial `first` on, as the
-    live PC saw them: what wl-xeval's code draws from the same rows."""
+    live PC saw them: what wl-xgameover's code draws from the same rows."""
     tracker = Tracker()
     runner = LiveRunner(xtasks, every_trials=1, tracker=tracker)
     for seq, line in enumerate(lines):
@@ -118,7 +117,7 @@ def _rebuilt(xtasks: Path, lines: list[bytes], first: int):
 
 
 def test_wlxo_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon_root, xtasks_root, tmp_path):
-    from wl_xeval.figures import polish_problems, render_png
+    from wl_xgameover.figures import polish_problems, render_png
 
     task_file = xtasks_root / "tasks" / "popout_search.py"
     assert task_file.is_file(), f"wl-xtasks at {xtasks_root} holds no pop-out task"

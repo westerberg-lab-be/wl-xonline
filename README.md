@@ -2,7 +2,7 @@
 
 Each wl-xtasks task's live analyses during a session. On its own PC on the rig network it reads
 the trial stream the rig publishes, runs the blocks the task's analysis declaration marks online
-with wl-xeval's own code, so live and later numbers cannot quietly disagree, and shows the results
+with wl-xgameover's own code, so live and later numbers cannot quietly disagree, and shows the results
 read-only on a pane of the rig's console and on wl.works. It only shows: it raises no alerts, and
 it never stops, changes or steers a session. Behavior first; neural blocks follow once a live
 neural source exists.
@@ -33,10 +33,10 @@ python3.13 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-The tests read three neighboring checkouts: `wl-xcon`, `wl-xtasks` and `wl-preproc`, beside this
-repository or inside it, or wherever `WLXO_XCON`, `WLXO_XTASKS` and `WLXO_PREPROC` point. A missing
+The tests read three neighboring checkouts: `wl-xcon`, `wl-xtasks` and `wl-xsavefile`, beside this
+repository or inside it, or wherever `WLXO_XCON`, `WLXO_XTASKS` and `WLXO_XSAVEFILE` point. A missing
 one skips the tests that need it, unless `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS` or
-`WLXO_REQUIRE_PREPROC` is `1`, as CI sets them.
+`WLXO_REQUIRE_XSAVEFILE` is `1`, as CI sets them.
 
 Conventions for working here, human or AI, are in `CLAUDE.md`.
 

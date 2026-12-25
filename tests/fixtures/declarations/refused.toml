@@ -1,4 +1,4 @@
-# A declaration wl-xeval's check refuses, with two lines: a block it does not know, and a setting
+# A declaration wl-xgameover's check refuses, with two lines: a block it does not know, and a setting
 # the outcome grid does not have.
 format = 1
 task = "popout_search"

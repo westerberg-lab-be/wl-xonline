@@ -16,7 +16,7 @@ the controller's ruling on wl-xcon's Task 2). A reader holds its own CURVE keypa
 public key, in a key file wl-xcon's `wlx trial-stream-key reader` makes on the rig and that is
 copied to the live PC, as the sync box's token is copied to the rig. **The file is read here, not
 through wl-xcon's `read_reader_key`**: wl-xcon is a checkout the tests read, never a dependency
-of the live PC (the plan's Global Constraints: pyzmq, and wl-xeval from Task 5). So
+of the live PC (the plan's Global Constraints: pyzmq, and wl-xgameover from Task 5). So
 `read_reader_key` and `keyed` read and use the same file the same way, refuse what wl-xcon's
 refuses, and `tests/test_stream_contract.py` holds the two to each other on files wl-xcon makes.
 
