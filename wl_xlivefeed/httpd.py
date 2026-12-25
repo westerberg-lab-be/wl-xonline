@@ -16,13 +16,18 @@ a path but a route's (a client may put anything, the token too, in a path).
   the reason otherwise; `readings` all plain strings, `session` (the rig's session id, unchanged),
   `subject` and `demo` (`"true"` or `"false"`) while it receives one, and absent when it receives
   none; `actions` empty, as a live PC publishes no jobs.
-- `GET /views`: the views as strict JSON (`views.dump`).
+- `GET /views`: the views as strict JSON (`views.dump`), shortened where they are over their bound
+  (`views.fit`), which they then say.
 - `GET /views/<task>/<block>/<figure>.png`: a figure the current views name, as PNG. Only a path
   that is the `href` of a `FigureRef` in the current views is one; any other is a `404`.
 
-Every other path is one JSON `404`. A `/views` answer over `VIEWS_MAX_BYTES`, or a figure over
-`FIGURE_MAX_BYTES` or without PNG's signature, is refused whole with a JSON `500` naming why,
-never cut (wl.works' ask (b)).
+Every other path is one JSON `404`. A figure over `FIGURE_MAX_BYTES` or without PNG's signature is
+refused whole with a JSON `500` naming why, never cut (wl.works' ask (b)); so would be views whose
+stream and session alone were over `VIEWS_MAX_BYTES`.
+
+**Plain HTTP, for the lab's own network only.** Nothing here encrypts: the token, and an animal's
+session with it, can be read by whoever can listen on the way. The design puts this PC on the rig
+network (its Goal 3), beside the rig; bind it there, never to an address the internet reaches.
 
 **A figure is rendered on request, once for each time its block drew it.** `render(task, block,
 figure)` gives the figure's key and a way to make its PNG, or None; the PNG is made under one
@@ -179,9 +184,9 @@ class _Handler(BaseHTTPRequestHandler):
         if path in ("/health", "/views"):
             self._route = path
         if path == "/health":
-            self._send(200, _body(health(current, views_bytes=len(_views.dump(current)))), _JSON, head=head)
+            self._send(200, _body(health(current, views_bytes=len(_views.dump(_views.fit(current))))), _JSON, head=head)
         elif path == "/views":
-            data = _views.dump(current)
+            data = _views.dump(_views.fit(current))
             if len(data) > _views.VIEWS_MAX_BYTES:
                 self._refuse(f"the views are {len(data)} bytes, over VIEWS_MAX_BYTES ({_views.VIEWS_MAX_BYTES}); "
                              "refused whole", head)
@@ -267,6 +272,11 @@ class _HTTPServer(ThreadingHTTPServer):
     def __init__(self, address, *, views, figures, expected: bytes, log: TextIO) -> None:
         self.views, self.figures, self.expected, self.log = views, figures, expected, log
         super().__init__(address, _Handler)
+
+    def handle_error(self, request, client_address) -> None:
+        """Nothing for a client that went away or was too slow; the stdlib's traceback for the rest."""
+        if not isinstance(sys.exception(), (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 class Server:

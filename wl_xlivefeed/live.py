@@ -23,8 +23,9 @@ XE1), so this is reached only if that check ever lets one through.
 **State is kept by session id and task**, as the rig's one `wlx taskd` serves many sessions and
 tasks: a second task gets its own declaration and blocks, and a resume (a new publisher, the same
 session id) continues the counts, the tracker saying the stream restarted. Each block carries, as
-its `inputs`, the tracker's labels for the session as they stood when it ran: `rig_scored` always,
-and a late join, a restart, lines lost or unreadable, where they apply.
+its `inputs`, the tracker's labels for the session, and `partial`, both as they stand when the view is
+made (`snapshot`), so a view never says two things of what was missed: `rig_scored` always, and a late
+join, a restart, lines lost or unreadable, where they apply.
 
 **An animal's trials are its own.** A session whose lines name another animal shows that animal's
 tasks, counted apart from the first's (`labels.another_animal`); back again, its own go on. A line that
@@ -33,7 +34,7 @@ names no animal, in a session whose others do, could be anyone's and is counted 
 **A task's trials are its own**, as in wl-xgameover's slice (`session.for_task`). The eye calibration's
 dots shown again partway through a run come under the calibration's name, with the index of the run
 they interrupted (wl-xcon's `interlude` lines): they join that run's task, held apart, and are held here
-until a trial of the run has named it. They, and a trial that ended because another animal came to
+until a trial of the run has named it; until then no task of the animal's says how many it has. They, and a trial that ended because another animal came to
 the screen, are counted apart (`calibration_trials`, `uncounted_trials`), never in `trials_seen`.
 
 **What compares with earlier sessions does not run live**: a block that `runs_last` (`history`) would
@@ -320,7 +321,6 @@ class LiveRunner:
     def _run(self, session_id: str, session: _Session, task: _Task) -> None:
         """The task's live blocks, run on every row of it seen."""
         slice_ = self._rows(session_id, session, task).for_task(task.name)
-        inputs, partial = list(self._tracker.labels(session_id)), self._tracker.partial(session_id)
         blocks, figures = [], {}
         for use in task.uses:
             block = self._registry[use.name]
@@ -333,7 +333,8 @@ class LiveRunner:
             figures[block.name] = drawn
             refs = [FigureRef(name=figure.name, title=figure.title, alt=figure.alt,
                               href=f"/views/{task.name}/{block.name}/{figure.name}.png") for figure in entry.figures]
-            blocks.append(LiveBlock(entry=entry, numbers=numbers, partial=partial, inputs=inputs, figures=refs,
+            # `partial` and `inputs` are the session's as each view is made: `snapshot` fills them.
+            blocks.append(LiveBlock(entry=entry, numbers=numbers, partial=True, figures=refs,
                                     pane=pane_hint(block.name, numbers)))
         task.blocks, task.drawn = blocks, (task.taken, figures)
 
@@ -374,9 +375,11 @@ class LiveRunner:
             return None, []
         session = self._sessions[self._current]
         info = SessionInfo(id=self._current, subject=session.subject, demo=session.demo)
-        partial = self._tracker.partial(self._current)
+        said = {"partial": self._tracker.partial(self._current), "inputs": list(self._tracker.labels(self._current))}
+        waiting = any(animal == session.animal for animal, _ in session.dots)
         return info, [TaskView(task=task.name or task.recorded, declaration_version=task.version,
-                               trials_seen=task.seen, partial=partial, calibration_trials=task.dots,
+                               trials_seen=task.seen, partial=said["partial"],
+                               calibration_trials=None if waiting else task.dots,
                                uncounted_trials=task.uncounted, recent=list(task.recent), labels=list(task.said),
-                               blocks=list(task.blocks))
+                               blocks=[block.model_copy(update=said) for block in task.blocks])
                       for task in session.tasks.values()]

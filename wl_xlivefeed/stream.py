@@ -114,6 +114,8 @@ def parse(parts: list[bytes], received_s: float) -> Frame | Label:
         envelope = json.loads(bytes(head).decode("utf-8"))
     except ValueError:
         return labels.unreadable("an envelope that is not JSON")
+    except RecursionError:
+        return labels.unreadable("an envelope nested too deep to read")
     if not isinstance(envelope, dict):
         return labels.unreadable("an envelope that is not a JSON object")
     if "schema" not in envelope:

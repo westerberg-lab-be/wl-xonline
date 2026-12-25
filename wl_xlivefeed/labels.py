@@ -15,6 +15,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
+#: The most trials a label names, and the most runs of trials, gaps or problems its sentence spells
+#: out: engineering defaults. A long session's label would otherwise outgrow the answer it is in; a
+#: label says how many it does not name, and its `count` is always of all.
+TRIALS_NAMED = 50
+RUNS_NAMED = 20
+#: The most characters of one problem of a refused declaration.
+PROBLEM_CHARS = 300
+
 #: The design's table of kinds, exactly, and `another_animal` (2026-12-25).
 LABEL_KINDS = frozenset({
     "rig_scored", "late_join", "dropped", "no_line", "restarted", "unreadable", "fell_behind",
@@ -25,12 +33,14 @@ LABEL_KINDS = frozenset({
 @dataclass(frozen=True)
 class Label:
     """One thing a live view must say: its `kind` (one of `LABEL_KINDS`), the sentence shown
-    (`text`), the trials it names, and how many of what it counts."""
+    (`text`), the trials it names (the first `TRIALS_NAMED`), how many of what it counts, and how many
+    more trials it is about than it names."""
 
     kind: str
     text: str
     trials: tuple[int, ...] = ()
     count: int = 0
+    trials_left_out: int = 0
 
     def __post_init__(self) -> None:
         if self.kind not in LABEL_KINDS:
@@ -42,7 +52,8 @@ def _plural(count: int, one: str, many: str) -> str:
 
 
 def spans(trials: Iterable[int]) -> str:
-    """`trials`, sorted, written as runs: "trial 11", "trials 1-40", "trials 11-12, 15-16, 20"."""
+    """`trials`, sorted, written as runs: "trial 11", "trials 1-40", "trials 11-12, 15-16, 20";
+    of more than `RUNS_NAMED` runs the first, and how many trials more."""
     ordered = sorted(set(trials))
     runs: list[list[int]] = []
     for trial in ordered:
@@ -50,7 +61,9 @@ def spans(trials: Iterable[int]) -> str:
             runs[-1][1] = trial
         else:
             runs.append([trial, trial])
-    written = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+    written = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs[:RUNS_NAMED])
+    if len(runs) > RUNS_NAMED:
+        written += f" and {len(ordered) - ordered.index(runs[RUNS_NAMED][0])} more"
     return f"{'trial' if len(ordered) == 1 else 'trials'} {written}"
 
 
@@ -61,9 +74,10 @@ def rig_scored() -> Label:
 
 def late_join(first: int) -> Label:
     """The first line seen of a session was trial `first`: trials 1 to `first - 1` not seen."""
-    unseen = tuple(range(1, first))
-    return Label("late_join", f"joined at trial {first}; {spans(unseen)} not seen", unseen,
-                 len(unseen))
+    unseen = range(1, first)
+    said = f"trials 1-{first - 1}" if first > 2 else "trial 1"
+    return Label("late_join", f"joined at trial {first}; {said} not seen", tuple(unseen[:TRIALS_NAMED]), len(unseen),
+                 len(unseen[TRIALS_NAMED:]))
 
 
 def dropped(count: int) -> Label:
@@ -80,12 +94,20 @@ def no_line(trials: Iterable[int], unknown: Iterable[tuple[int, int, int]] = ())
     named = tuple(sorted(set(trials)))
     parts = [f"{spans(named)} wrote no line"] if named else []
     total = len(named)
-    for count, after, before in unknown:
+    unknown = list(unknown)
+    for count, after, before in unknown[:RUNS_NAMED]:
         between = spans(range(after + 1, before))
         parts.append(f"{count} of {between} wrote no line; which is unknown, as lines were also "
                      f"lost or unreadable there")
         total += count
-    return Label("no_line", "; ".join(parts), named, total)
+    if rest := unknown[RUNS_NAMED:]:
+        more = 0
+        for count, _, _ in rest:
+            more += count
+        parts.append(f"{_plural(more, 'more trial', 'more trials')} in "
+                     f"{_plural(len(rest), 'other gap', 'other gaps')} wrote no line")
+        total += more
+    return Label("no_line", "; ".join(parts), named[:TRIALS_NAMED], total, len(named[TRIALS_NAMED:]))
 
 
 def restarted(count: int, unseen: Iterable[int] = ()) -> Label:
@@ -95,7 +117,7 @@ def restarted(count: int, unseen: Iterable[int] = ()) -> Label:
     text = "the rig's stream restarted" + ("" if count == 1 else f" {count} times")
     if unseen:
         text += f"; {spans(unseen)} not seen across it"
-    return Label("restarted", text, unseen, count)
+    return Label("restarted", text, unseen[:TRIALS_NAMED], count, len(unseen[TRIALS_NAMED:]))
 
 
 def unreadable(why: str, count: int = 1) -> Label:
@@ -127,9 +149,12 @@ def demo() -> Label:
 def another_animal(trials: Iterable[int]) -> Label:
     """The session's lines named another animal from each of `trials` on."""
     trials = tuple(trials)
+    more = len(trials[RUNS_NAMED:])
     text = (f"another animal from trial {trials[0]}" if len(trials) == 1 else
-            f"the animal changed {len(trials)} times, at trials {', '.join(map(str, trials))}")
-    return Label("another_animal", f"{text}: only the trials of the animal named are counted", trials, len(trials))
+            f"the animal changed {len(trials)} times, at trials {', '.join(map(str, trials[:RUNS_NAMED]))}"
+            + (f" and {more} more" if more else ""))
+    return Label("another_animal", f"{text}: only the trials of the animal named are counted", trials[:TRIALS_NAMED],
+                 len(trials), len(trials[TRIALS_NAMED:]))
 
 
 def no_declaration(why: str) -> Label:
@@ -141,7 +166,10 @@ def declaration_refused(path: str, lines: Iterable[str]) -> Label:
     """The task's declaration at `path` (relative to wl-xtasks) is refused, with one line per
     problem as wl-xgameover's checks give them."""
     lines = tuple(lines)
-    return Label("declaration_refused", f"{path} is refused, so nothing runs live: {'; '.join(lines)}",
+    said = [line if len(line) <= PROBLEM_CHARS else line[:PROBLEM_CHARS] + "..." for line in lines[:RUNS_NAMED]]
+    if more := len(lines[RUNS_NAMED:]):
+        said.append(f"and {more} more")
+    return Label("declaration_refused", f"{path} is refused, so nothing runs live: {'; '.join(said)}",
                  count=len(lines))
 
 

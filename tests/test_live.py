@@ -936,3 +936,69 @@ def test_the_math_check_finds_math(tmp_path):
     assert [problem.split(": ", 1)[1] for problem in found] == [
         "imports statistics", "imports numpy", "Div", "calls sum", "calls statistics.median", "calls np.mean",
         "FloorDiv", "calls math.fsum", "calls xs.mean", "Mod"]
+
+
+def test_a_view_never_says_two_things_of_what_was_missed(tmp_path, xgameover_sessions):
+    """What was missed after the blocks last ran is in their labels and `partial` too, though they
+    do not run again; so is it for an animal's blocks when it is back."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    runner, tracker = _runner(_declared(tmp_path))
+
+    def agree(partial: bool) -> None:
+        _, (view,) = runner.snapshot()
+        assert view.blocks and view.partial is partial
+        for block in view.blocks:
+            assert block.partial is partial and block.inputs == list(tracker.labels(SESSION))
+
+    seq = _feed(runner, tracker, _renumbered(lines), task="popout_search")
+    agree(False)
+    cut = Frame(Envelope(1, PUB_A, seq, SESSION, "popout_search", 0, False), b'{"trial_number": 4, "out', 1.0)
+    assert tracker.see(cut) is None and runner.finish() is False
+    agree(True)
+
+    runner, tracker = _runner(_declared(tmp_path))
+    seq = _feed(runner, tracker, _renumbered(lines), task="popout_search")
+    assert tracker.take(None, 2) is None
+    agree(True)
+
+    runner, tracker = _runner(_declared(tmp_path))
+    seq = _feed(runner, tracker, [{**line, "subject": "a"} for line in _renumbered(lines[:2])], task="popout_search")
+    seq = _feed(runner, tracker, _renumbered([{**lines[0], "subject": "b"}], 3), task="popout_search", seq=seq + 1)
+    _feed(runner, tracker, _renumbered([{**lines[0], "subject": "a"}], 4), task="popout_search", seq=seq, end=False)
+    agree(True)
+
+
+def test_dots_of_a_run_not_yet_named_are_not_said_to_be_none(tmp_path, xgameover_sessions):
+    """Which task a run is of is known from its trials. Until one is seen, its dots may be any
+    task's, so none of the animal's says how many it has; another animal's do."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    runner, tracker = _runner(_declared(tmp_path))
+    subject = lines[0]["subject"]
+
+    def dots() -> list:
+        return [view.calibration_trials for view in runner.snapshot()[1]]
+
+    seq = _feed(runner, tracker, _renumbered(lines[:1]), task="popout_search")
+    seq = _feed(runner, tracker, [_dot(2, run=0, subject=subject)], task="gaze_calibration", seq=seq)
+    assert dots() == [1]
+    seq = _feed(runner, tracker, [_dot(3, run=1, subject=subject)], task="gaze_calibration", seq=seq)
+    assert dots() == [None]
+    seq = _feed(runner, tracker, [{**lines[0], "trial_number": 4, "subject": "other"}], task="popout_search", seq=seq)
+    assert dots() == [0]
+    _feed(runner, tracker, [{**lines[0], "trial_number": 5, "run": 1, "run_in_session": 2}], task="popout_search",
+          seq=seq)
+    assert dots() == [2]
+
+
+def test_a_dot_joins_its_own_animals_run(tmp_path, xgameover_sessions):
+    """Two animals' runs of one index are two: a dot of the first's is not the second's."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    runner, tracker = _runner(_declared(tmp_path))
+    seq = 0
+    for trial, animal in enumerate(("a", "b"), 1):
+        seq = _feed(runner, tracker, [{**lines[0], "trial_number": trial, "subject": animal}], task="popout_search",
+                    seq=seq)
+    seq = _feed(runner, tracker, [_dot(3, subject="a")], task="gaze_calibration", seq=seq)
+    assert [(view.trials_seen, view.calibration_trials) for view in runner.snapshot()[1]] == [(1, 1)]
+    _feed(runner, tracker, [{**lines[0], "trial_number": 4, "subject": "b"}], task="popout_search", seq=seq)
+    assert [(view.trials_seen, view.calibration_trials) for view in runner.snapshot()[1]] == [(2, 0)]

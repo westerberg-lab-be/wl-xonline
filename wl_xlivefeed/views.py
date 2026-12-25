@@ -14,15 +14,17 @@ reads as the report's block does. A label is `labels.Label`, its sentence shown 
 answer to `GET /views` (`VIEWS_MAX_BYTES`, at its top) and on each figure's PNG (`FIGURE_MAX_BYTES`,
 on `FigureRef`), so wl.works sets its caps from them. They are engineering defaults, not
 measurements: each is a shape `tools/measure_live.py` measured, with headroom, as the comment on
-them says. The server refuses an answer over its bound whole, naming it, and never cuts it
-(`httpd.py`). The wl-xgameover models a view embeds keep their own schemas, whose `x-max-bytes` are
+them says. **Views over their bound are shortened, never refused** (`fit`): the longest parts are left
+out whole, `left_out` says which, and every number that stays is as it was. A figure over its bound is
+refused whole (`httpd.py`). The wl-xgameover models a view embeds keep their own schemas, whose `x-max-bytes` are
 their files' in wl-xgameover's report tree (`numbers.json`, a figure's file), not a live answer's.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
@@ -51,10 +53,9 @@ VIEWS_MAX_BYTES = 128 * 1024
 FIGURE_MAX_BYTES = 512 * 1024
 
 
-def _bounded(name: str, bound: int, what: str) -> dict:
+def _bounded(name: str, bound: int, what: str, over: str) -> dict:
     return {"x-max-bytes": bound, "description": (
-        f"{what} At most {bound} bytes ({name}, an engineering default sized from measured shapes): the "
-        "live PC refuses a larger answer whole, never cutting it.")}
+        f"{what} At most {bound} bytes ({name}, an engineering default sized from measured shapes): {over}")}
 
 
 class _Model(BaseModel):
@@ -102,7 +103,8 @@ class FigureRef(_Model):
 
     model_config = ConfigDict(json_schema_extra=_bounded(
         "FIGURE_MAX_BYTES", FIGURE_MAX_BYTES, "A block's figure: its name, title, alt text and the path its PNG "
-        "is fetched at, behind the same bearer token; the bound is the PNG's."))
+        "is fetched at, behind the same bearer token; the bound is the PNG's.",
+        "the live PC refuses a larger one whole, never cutting it."))
 
     name: str
     title: str
@@ -123,12 +125,12 @@ class PaneHint(_Model):
 
 class LiveBlock(_Model):
     """One live block: wl-xgameover's entry and numbers for it, the labels on what it was run on
-    (`inputs`), its figures, and how the pane lays it out (None: its metrics alone)."""
+    (`inputs`, the session's as they stand now), its figures, and how the pane lays it out (None: its metrics alone)."""
 
     entry: BlockEntry
     numbers: BlockNumbers | None = None
     partial: bool = Field(description=(
-        "Whether a trial of the session may not have been seen when the block ran: every count and total in its "
+        "Whether a trial of the session may not have been seen, as its task says: every count and total in its "
         "numbers is then shown as \"at least\", and every share is over the trials seen."))
     inputs: list[Label] = Field(default_factory=list)
     figures: list[FigureRef] = Field(default_factory=list)
@@ -160,8 +162,9 @@ class TaskView(_Model):
     partial: bool = Field(description=(
         "Whether a trial of the session may not have been seen (joined late, lines lost or unreadable, a trial that "
         "wrote no line): every count here is then shown as \"at least\". The labels say why."))
-    calibration_trials: int = Field(0, description=(
-        "Dots of the eye calibration shown again partway through the task's runs: in no count of the task."))
+    calibration_trials: int | None = Field(0, description=(
+        "Dots of the eye calibration shown again partway through the task's runs: in no count of the task. Null, "
+        "not known, while dots were seen of a run no trial has yet said the task of."))
     uncounted_trials: int = Field(0, description=(
         "Trials ended because another animal came to the screen: they count for neither animal, so in no other "
         "count here."))
@@ -179,7 +182,8 @@ class Views(_Model):
         "it sees it, the session it is receiving, what every number must be labeled with, and each task's live "
         "blocks, run by wl-xgameover's own code on the trials seen. A live view, never the session's report. The "
         "wl-xgameover models it embeds keep their own schemas, whose bounds are their files' in wl-xgameover's report "
-        "tree, not this answer's."))
+        "tree, not this answer's.",
+        "from a longer one the live PC leaves out the longest parts, and `left_out` says which."))
 
     schema_: Literal[1] = Field(VIEWS_SCHEMA, alias="schema")
     runner: RunnerInfo
@@ -187,6 +191,9 @@ class Views(_Model):
     session: SessionInfo | None = None
     labels: list[Label] = Field(default_factory=list)
     tasks: list[TaskView] = Field(default_factory=list)
+    left_out: list[str] = Field(default_factory=list, description=(
+        "What this answer leaves out to stay within its bound, a sentence each, to be shown; empty when nothing is. "
+        "Every number still here is as it was."))
 
 
 #: How the console's pane lays out a block's table, by block name. A block without a hint, or
@@ -214,6 +221,69 @@ def dump(views: Views) -> bytes:
     end. A missing number is null, never NaN or infinity; anything that is not plain JSON raises."""
     data = plain_json(views.model_dump(mode="json", by_alias=True))
     return (json.dumps(data, allow_nan=False, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def _size(part: object) -> int:
+    return len(json.dumps(plain_json(part), ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+
+def _shorter(views: Views) -> Iterator[Views]:
+    """`views` with more and more left out, each saying what: the longest of the blocks' tables, the last
+    trials and the blocks' own copies of the labels, one at a time; then each task's blocks, the longest
+    first; then every label; then the tasks."""
+    tasks, left_out = list(views.tasks), []
+
+    def shown(**kept) -> Views:
+        return views.model_copy(update={"tasks": list(tasks), "left_out": list(left_out), **kept})
+
+    parts = []
+    for at, task in enumerate(tasks):
+        parts.append((_size([trial.model_dump() for trial in task.recent]), at, None, None,
+                      f"{task.task}: its last {len(task.recent)} trials"))
+        for which, block in enumerate(task.blocks):
+            where = f"{task.task}, {block.entry.name}"
+            parts.append((_size([dataclasses.asdict(label) for label in block.inputs]), at, which, None,
+                          f"{where}: its copy of the session's labels"))
+            parts += [(_size(rows), at, which, name, f"{where}: its table {name} ({len(rows)} rows)")
+                      for name, rows in (block.numbers.tables if block.numbers else {}).items()]
+    for _, at, which, name, said in sorted(parts, key=lambda part: -part[0]):
+        if which is None:
+            tasks[at] = tasks[at].model_copy(update={"recent": []})
+        else:
+            blocks = list(tasks[at].blocks)
+            block = blocks[which]
+            if name is None:
+                blocks[which] = block.model_copy(update={"inputs": []})
+            else:
+                numbers = block.numbers.model_copy(update={"tables": {
+                    other: rows for other, rows in block.numbers.tables.items() if other != name}})
+                blocks[which] = block.model_copy(update={"numbers": numbers,
+                                                         "pane": pane_hint(block.entry.name, numbers)})
+            tasks[at] = tasks[at].model_copy(update={"blocks": blocks})
+        left_out.append(said)
+        yield shown()
+    left_out = ["every task's last trials, and every block's tables and copy of the labels"]
+    sizes = [_size([block.model_dump(mode="json") for block in task.blocks]) for task in tasks]
+    for at in sorted(range(len(tasks)), key=lambda at: -sizes[at]):
+        left_out.append(f"{tasks[at].task}: its {len(tasks[at].blocks)} blocks")
+        tasks[at] = tasks[at].model_copy(update={"blocks": []})
+        yield shown()
+    tasks = [task.model_copy(update={"labels": []}) for task in tasks]
+    left_out = [f"every task's last trials and blocks, and every label ({len(views.labels)} of the session's)"]
+    yield shown(labels=[])
+    left_out = [f"the {len(tasks)} tasks, and every label ({len(views.labels)} of the session's)"]
+    yield shown(labels=[], tasks=[])
+
+
+def fit(views: Views) -> Views:
+    """`views` as `GET /views` answers them: themselves when their dump is within `VIEWS_MAX_BYTES`, else
+    with as little left out as brings it there, the longest parts first, and `left_out` saying what."""
+    if len(dump(views)) <= VIEWS_MAX_BYTES:
+        return views
+    for short in _shorter(views):
+        if len(dump(short)) <= VIEWS_MAX_BYTES:
+            break
+    return short
 
 
 def schema() -> dict:

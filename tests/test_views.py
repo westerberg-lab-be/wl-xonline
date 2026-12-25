@@ -14,7 +14,7 @@ import pytest
 from wl_xgameover.report import BlockEntry, BlockNumbers
 
 from wl_xlivefeed import httpd, views
-from wl_xlivefeed.labels import rig_scored
+from wl_xlivefeed.labels import Label, rig_scored
 from wl_xlivefeed.views import (FigureRef, LiveBlock, PaneHint, RunnerInfo, SessionInfo, StreamState, TaskView,
                               Views)
 
@@ -154,3 +154,65 @@ def test_the_pane_hint_is_given_only_where_the_table_holds_its_columns():
     assert views.pane_hint("outcome_grid", _views(tables={}).tasks[0].blocks[0].numbers) is None
     by_set_size = [{"condition": "alone", "set_size": 4, "percent_correct": 0.5, "n": 2}]
     assert views.pane_hint("outcome_grid", _views(tables={"cells": by_set_size}).tasks[0].blocks[0].numbers) is None
+
+
+# --- An answer that would be too long -------------------------------------------------------
+
+
+def _long(tasks: int = 3, rows: int = 3000) -> Views:
+    base = _views(tables={"cells": [{"condition": "alone", "n": 3}],
+                          "over_session": [{"bin": n, "percent_correct": 0.5, "n": 50} for n in range(rows)]})
+    (task,) = base.tasks
+    return base.model_copy(update={"tasks": [task.model_copy(update={
+        "task": f"task_{n}", "recent": [views.RecentTrial(trial_number=t, condition="c" * 40) for t in range(50)]})
+        for n in range(tasks)]})
+
+
+def test_what_fits_is_answered_whole():
+    whole = _views()
+    assert views.fit(whole) is whole and whole.left_out == []
+
+
+def test_a_long_answer_leaves_out_its_longest_tables_and_says_so():
+    """Over the bound the longest tables go first, whole; every count stays, and the answer says
+    what is not in it."""
+    long = _long()
+    assert len(views.dump(long)) > views.VIEWS_MAX_BYTES
+    short = views.fit(long)
+    assert len(views.dump(short)) <= views.VIEWS_MAX_BYTES
+    assert short.left_out == ["task_0, outcome_grid: its table over_session (3000 rows)"] + [
+        f"task_{n}, outcome_grid: its table over_session (3000 rows)" for n in range(1, len(short.left_out))]
+    assert 1 <= len(short.left_out) <= 3
+    for had, has in zip(long.tasks, short.tasks, strict=True):
+        assert has.trials_seen == had.trials_seen and has.recent == had.recent
+        assert has.blocks[0].numbers.metrics == had.blocks[0].numbers.metrics
+        assert has.blocks[0].numbers.tables["cells"] == had.blocks[0].numbers.tables["cells"]
+    assert len(long.tasks[0].blocks[0].numbers.tables["over_session"]) == 3000  # the runner's own, untouched
+
+
+def test_the_smaller_the_bound_the_more_is_left_out_and_something_is_always_answered(monkeypatch):
+    """At every bound the answer is within it and says what went, down to the stream and the
+    session alone; what is still there is unchanged."""
+    long = _long(tasks=8, rows=100)
+    long = long.model_copy(update={"labels": [Label("unreadable", "x" * 3000, count=n) for n in range(1, 9)]})
+    whole, before = len(views.dump(long)), 0
+    for bound in [whole - 1, *range(whole // 1000 * 1000, 2000, -1000), 1500]:
+        monkeypatch.setattr(views, "VIEWS_MAX_BYTES", bound)
+        short = views.fit(long)
+        assert len(views.dump(short)) <= bound, bound
+        assert short.left_out and short.session == long.session and short.stream == long.stream
+        for has in short.tasks:
+            had = next(task for task in long.tasks if task.task == has.task)
+            assert (has.trials_seen, has.partial) == (had.trials_seen, had.partial)
+    assert short.tasks == [] and any("8 tasks" in line for line in short.left_out)
+
+
+def test_a_block_whose_table_went_is_not_laid_out_by_it(monkeypatch):
+    whole = _views(tables={"cells": [{"condition": "alone", "target_place": n, "percent_correct": 0.5, "n": 3}
+                                     for n in range(400)]})
+    (task,) = whole.tasks
+    block = task.blocks[0].model_copy(update={"pane": views.PANE_HINTS["outcome_grid"]})
+    whole = whole.model_copy(update={"tasks": [task.model_copy(update={"blocks": [block]})]})
+    monkeypatch.setattr(views, "VIEWS_MAX_BYTES", 5000)
+    (task,) = views.fit(whole).tasks
+    assert task.blocks[0].numbers.tables == {} and task.blocks[0].pane is None

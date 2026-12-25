@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from wl_xgameover.report import BlockEntry
 
-from wl_xlivefeed import httpd, views
+from wl_xlivefeed import cli, httpd, views
 from wl_xlivefeed.httpd import PNG_SIGNATURE
 from wl_xlivefeed.labels import rig_scored
 from wl_xlivefeed.live import LiveRunner
@@ -323,3 +323,52 @@ def test_close_releases_the_port(served):
     again = httpd.serve(lambda: _views(), host="127.0.0.1", port=port, token=TOKEN, render=_Render(),
                         log=io.StringIO())
     again.close()
+
+
+def test_a_client_that_goes_away_leaves_no_traceback_and_anything_else_does(served, capfd):
+    """A page closed while it was answered is no fault of the server's: its log stays a line a request."""
+    server, _, _ = served()
+    for error, said in ((BrokenPipeError(), False), (ConnectionResetError(), False), (TimeoutError(), False),
+                        (RuntimeError("a fault"), True)):
+        try:
+            raise error
+        except Exception:
+            server._httpd.handle_error(None, ("127.0.0.1", 1))
+        assert ("Traceback" in capfd.readouterr().err) is said, error
+
+
+def test_twenty_thousand_trials_of_several_tasks_are_always_served(served, xgameover_sessions, tmp_path):
+    """A live PC that joins at trial 9,001 of 20,000, over a network that loses every seventh line, with four tasks:
+    `/views` answers within its bound, with every count right and what it does not name said."""
+    folder = xgameover_sessions["popout-standard/sessions/2027-01-14_01"]
+    lines = [json.loads(line) for line in (folder / "xcon" / "trials.jsonl").read_bytes().splitlines()]
+    declaration = (Path(__file__).parent / "fixtures" / "declarations" / "popout_live.toml").read_text("utf-8")
+    tasks = [f"popout_{letter}" for letter in "abcd"]
+    for task in tasks:
+        path = tmp_path / "tasks" / task / "analysis.toml"
+        path.parent.mkdir(parents=True)
+        path.write_text(declaration.replace('"popout_search"', f'"{task}"'), encoding="utf-8")
+    live = cli._Live(endpoint="tcp://rig:5600", xtasks=tmp_path, every_trials=1, sessions=2, quiet_after=30.0,
+                     refresh=1e9, clock=lambda: 1.0)
+    sent = dict.fromkeys(tasks, 0)
+    for trial in range(9_001, 29_001):
+        if trial % 7 == 0:
+            continue
+        run = (trial - 9_001) // 5_000
+        sent[tasks[run]] += 1
+        line = {**lines[trial % 3], "trial_number": trial, "run": run, "run_in_session": run + 1}
+        accepted = live.tracker.see(Frame(Envelope(1, "a1b2c3d4e5f60718", trial, "2027-01-14_01", tasks[run], run,
+                                                   False), json.dumps(line).encode("utf-8"), 1.0))
+        live.runner.add(accepted)
+    live.runner.finish()
+    live._published = (live._build(), 1.0)
+    server, _, _ = served(live.views())
+    status, _, body = _ask(server, "GET", "/views", GOOD)
+    assert status == 200 and len(body) <= views.VIEWS_MAX_BYTES
+    answer = json.loads(body)
+    assert {task["task"]: task["trials_seen"] for task in answer["tasks"]} == sent
+    assert answer["left_out"] == [] and all(task["partial"] for task in answer["tasks"])
+    (late,) = [label for label in answer["labels"] if label["kind"] == "late_join"]
+    assert (late["count"], len(late["trials"]), late["trials_left_out"]) == (9_000, 50, 8_950)
+    assert json.loads(_ask(server, "GET", "/health", GOOD)[2])["verdict"] == "ok"
+    print(f"\n/views over {sum(sent.values())} trials: {len(body)} bytes")

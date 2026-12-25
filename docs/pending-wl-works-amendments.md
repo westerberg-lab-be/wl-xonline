@@ -13,8 +13,14 @@ Nobody read the views yet, so the schema's number stays 1. `docs/schemas/views.j
   `lower_bounds` is shown as "at least".
 - **`partial`**, on each task and each block: true when a trial of the session may not have been seen. Every count and
   total there is then shown as "at least", and every share is over the trials seen. The labels say why.
+- **`left_out`**, on the view: a sentence for each part this answer leaves out to stay under its bound; empty as a
+  rule. Show them. The views are never refused for their length now; what is still there is as it was.
+- **A label names at most 50 trials** (`trials`), and `trials_left_out` says how many more it is about; its `count` is
+  of all.
+- **Plain HTTP**: the token crosses the network unencrypted, so the live PC is read on the lab's own network only.
 - **`trials_seen`** counts the task's own trials of this animal. `calibration_trials` (the eye calibration's dots shown
-  again partway) and `uncounted_trials` (ended because another animal came to the screen) are apart from it.
+  again partway; null while it is not known whose they are) and `uncounted_trials` (ended because another animal came
+  to the screen) are apart from it.
 - **`recent`**: the task's last 50 trials, oldest first, each `trial_number`, `condition`, `outcome` (null where the
   rig gave none) and `rig_rt_s`. **`rig_rt_s` is the rig's own estimate of the reaction time, in seconds**: call it
   that, never the reaction time; null, never 0, where a trial has none; compare it within one task only.

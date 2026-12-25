@@ -162,7 +162,8 @@ def _parser() -> argparse.ArgumentParser:
                      help="the wl-xtasks checkout whose tasks/<task>/analysis.toml say which blocks run live")
     run.add_argument("--http", required=True, type=_address, metavar="HOST:PORT",
                      help="where the views are served, read-only (GET and HEAD only); port 0 picks a free one, "
-                     "which the started line names")
+                     "which the started line names. Plain HTTP, the token too: an address on the lab's own "
+                     "network only")
     run.add_argument("--token-file", required=True, type=Path, metavar="PATH",
                      help="the bearer token every request must carry, read once at the start; it is never "
                      "printed, logged or put in a view. Keep it outside any git checkout")

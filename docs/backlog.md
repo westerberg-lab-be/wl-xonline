@@ -23,7 +23,6 @@ No ` — ` inside a field. Link a section, not a file, where one exists. `tests/
 
 ## Deferred defects
 
-- **XO-011** Bound the trials a label names: a live PC started thousands of trials into a session names each one not seen, in the views and again in every block, which can carry the answer past `VIEWS_MAX_BYTES` and have it refused whole. — 2026-12-25, [the late join's label](../wl_xlivefeed/labels.py) — waits on: nothing
 
 ## Debt
 

@@ -23,6 +23,8 @@ old ones, and the backlog's IDs stay XO. The live PC is not bought (XO-001).
   has none; `rig_rt_s` is the rig's estimate or null; the eye calibration's dots, and a trial another animal ended, are
   apart from the task's trials; another animal's trials are never counted under the first's name (`docs/pitfalls.md`
   P8, P9).
+- **What is long is shortened, never refused**: a label names 50 trials and counts all; views over their bound leave out
+  the longest parts and say which (`views.fit`, `left_out`). A line received twice counts once (`tracker.py`).
 - **What it cannot see**: lines lost after the last one received; rewards given from the console and changes made there,
   which the stream does not carry (so a live total of fluid is unknown); a trial number the rig wrote twice counts
   twice, as it does offline.

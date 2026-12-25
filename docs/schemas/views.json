@@ -179,7 +179,7 @@
     },
     "FigureRef": {
       "additionalProperties": false,
-      "description": "A block's figure: its name, title, alt text and the path its PNG is fetched at, behind the same bearer token; the bound is the PNG's. At most 524288 bytes (FIGURE_MAX_BYTES, an engineering default sized from measured shapes): the live PC refuses a larger answer whole, never cutting it.",
+      "description": "A block's figure: its name, title, alt text and the path its PNG is fetched at, behind the same bearer token; the bound is the PNG's. At most 524288 bytes (FIGURE_MAX_BYTES, an engineering default sized from measured shapes): the live PC refuses a larger one whole, never cutting it.",
       "properties": {
         "alt": {
           "title": "Alt",
@@ -210,7 +210,7 @@
     },
     "Label": {
       "additionalProperties": false,
-      "description": "One thing a live view must say: its `kind` (one of `LABEL_KINDS`), the sentence shown\n(`text`), the trials it names, and how many of what it counts.",
+      "description": "One thing a live view must say: its `kind` (one of `LABEL_KINDS`), the sentence shown\n(`text`), the trials it names (the first `TRIALS_NAMED`), how many of what it counts, and how many\nmore trials it is about than it names.",
       "properties": {
         "count": {
           "default": 0,
@@ -232,6 +232,11 @@
           },
           "title": "Trials",
           "type": "array"
+        },
+        "trials_left_out": {
+          "default": 0,
+          "title": "Trials Left Out",
+          "type": "integer"
         }
       },
       "required": [
@@ -243,7 +248,7 @@
     },
     "LiveBlock": {
       "additionalProperties": false,
-      "description": "One live block: wl-xgameover's entry and numbers for it, the labels on what it was run on\n(`inputs`), its figures, and how the pane lays it out (None: its metrics alone).",
+      "description": "One live block: wl-xgameover's entry and numbers for it, the labels on what it was run on\n(`inputs`, the session's as they stand now), its figures, and how the pane lays it out (None: its metrics alone).",
       "properties": {
         "entry": {
           "$ref": "#/$defs/BlockEntry"
@@ -285,7 +290,7 @@
           "default": null
         },
         "partial": {
-          "description": "Whether a trial of the session may not have been seen when the block ran: every count and total in its numbers is then shown as \"at least\", and every share is over the trials seen.",
+          "description": "Whether a trial of the session may not have been seen, as its task says: every count and total in its numbers is then shown as \"at least\", and every share is over the trials seen.",
           "title": "Partial",
           "type": "boolean"
         }
@@ -516,10 +521,17 @@
           "type": "array"
         },
         "calibration_trials": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "default": 0,
-          "description": "Dots of the eye calibration shown again partway through the task's runs: in no count of the task.",
-          "title": "Calibration Trials",
-          "type": "integer"
+          "description": "Dots of the eye calibration shown again partway through the task's runs: in no count of the task. Null, not known, while dots were seen of a run no trial has yet said the task of.",
+          "title": "Calibration Trials"
         },
         "declaration_version": {
           "anyOf": [
@@ -579,13 +591,21 @@
     }
   },
   "additionalProperties": false,
-  "description": "What a live-analysis PC answers on GET /views: the trial stream as it sees it, the session it is receiving, what every number must be labeled with, and each task's live blocks, run by wl-xgameover's own code on the trials seen. A live view, never the session's report. The wl-xgameover models it embeds keep their own schemas, whose bounds are their files' in wl-xgameover's report tree, not this answer's. At most 131072 bytes (VIEWS_MAX_BYTES, an engineering default sized from measured shapes): the live PC refuses a larger answer whole, never cutting it.",
+  "description": "What a live-analysis PC answers on GET /views: the trial stream as it sees it, the session it is receiving, what every number must be labeled with, and each task's live blocks, run by wl-xgameover's own code on the trials seen. A live view, never the session's report. The wl-xgameover models it embeds keep their own schemas, whose bounds are their files' in wl-xgameover's report tree, not this answer's. At most 131072 bytes (VIEWS_MAX_BYTES, an engineering default sized from measured shapes): from a longer one the live PC leaves out the longest parts, and `left_out` says which.",
   "properties": {
     "labels": {
       "items": {
         "$ref": "#/$defs/Label"
       },
       "title": "Labels",
+      "type": "array"
+    },
+    "left_out": {
+      "description": "What this answer leaves out to stay within its bound, a sentence each, to be shown; empty when nothing is. Every number still here is as it was.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Left Out",
       "type": "array"
     },
     "runner": {

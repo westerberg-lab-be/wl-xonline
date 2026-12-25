@@ -223,6 +223,19 @@ def test_disagreeing_rows_fail_the_check_naming_the_column(tmp_path, trialstream
                                   "at row 1 (live '', wl-xgameover ")
 
 
+@pytest.mark.parametrize("column", ["rig_outcome", "outcome", "stepped", "eased", "fluid_ml", "target_place"])
+def test_every_column_but_the_times_is_compared(tmp_path, trialstream, xcon_root, popout, xsavefile_root, monkeypatch,
+                                                column):
+    """Offline, the rig's outcome is read from its record, so the live one is held to it too."""
+    root = _declare(tmp_path / "x", "popout_live.toml")
+    real = lines.trial_row
+    monkeypatch.setattr(lines, "trial_row", lambda line, *, run_number: {
+        **real(line, run_number=run_number), column: 77 if column in ("stepped", "eased", "target_place") else
+        77.5 if column == "fluid_ml" else "odd"})
+    line = check_live("popout_search", xtasks_root=root, xcon_root=xcon_root, sessions=popout)
+    assert not line.passed and f"differ from wl-xgameover's in column {column!r}" in line.reason, line.reason
+
+
 def test_a_column_one_side_lacks_is_named(tmp_path, trialstream, xcon_root, popout, xsavefile_root, monkeypatch):
     """A column wl-xgameover's rows hold and the live ones do not, and the other way round."""
     root = _declare(tmp_path / "x", "popout_live.toml")

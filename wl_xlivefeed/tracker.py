@@ -21,6 +21,9 @@ the line, and keeps, by session id, what every live number must be labeled with
   item, so that the `seq` gap it leaves is said as this PC's and never as the network's;
 - what `parse` could not read (`unreadable`, `stream_schema`), and lines it read whose part 1
   cannot be (`unreadable`), each counted by its reason;
+- **a line received again** (the same `seq` of the same publisher) is not taken again, and nothing is
+  said of it: every line counts once. One that comes late, into a gap, is new; that it was said lost
+  stays said, so a count is still "at least";
 - **another animal** (`another_animal`): a line naming another than the last named. The live runner
   counts each animal's trials apart (`live.py`);
 - **a demo** (`demo`), and on every session that the outcomes are the rig's scoring (`rig_scored`).
@@ -35,8 +38,8 @@ numbers only: no statistic is computed here (the plan's Global Constraints, "Mat
 
 **What it keeps is bounded** (the controller's carry to Task 6: memory must not grow without limit
 on a live PC that runs for days). It keeps the accounts of the `sessions` sessions seen most
-recently, and forgets the oldest beyond them, never the current one; and it keeps the last `seq`
-only of the publishers those sessions last heard from. A forgotten session seen again starts a new
+recently, and forgets the oldest beyond them, never the current one; and it keeps the last
+`seq`, and the last `GAPS_KEPT` gaps before it, only of the publishers those sessions heard. A forgotten session seen again starts a new
 account, read as one never seen (a late join, where its first line is not trial 1), and a
 forgotten publisher heard again has no `seq` to read a gap against, so nothing is said lost
 before its first line. Within a session, what grows is one entry for each trial named not seen.
@@ -54,6 +57,11 @@ from wl_xlivefeed.stream import Frame
 
 #: The kinds `note` takes: what `parse` and the subscriber say.
 _NOTED = frozenset({"unreadable", "stream_schema", "fell_behind"})
+
+#: How many of a publisher's gaps in `seq` are remembered, the most recent: an engineering default. A
+#: line that comes late into one is new; into a gap forgotten, it is taken for a repeat and left out,
+#: its loss said already.
+GAPS_KEPT = 1000
 
 #: How many sessions' state the tracker and the live runner keep, the most recent, by default:
 #: `wlxlf run --sessions` (a choice, unmeasured). The rig runs its sessions one after another, so
@@ -90,6 +98,8 @@ class _Seen:
     """One session's account."""
 
     publisher: str | None = None
+    #: Every publisher heard for it: one, and one more for each restart.
+    publishers: set = field(default_factory=set)
     last_trial: int | None = None
     late_join: int | None = None
     demo: bool = False
@@ -114,6 +124,26 @@ class _Seen:
                                     else replace(held, count=held.count + label.count))
 
 
+@dataclass
+class _Heard:
+    """What was heard of one publisher: its highest `seq`, the session of that line, and the gaps
+    below it, each its first and last `seq`, that no line has filled."""
+
+    last: int
+    session: str
+    gaps: list = field(default_factory=list)
+
+    def repeats(self, seq: int) -> bool:
+        """Whether line `seq` was seen before; one that was not, and is below the highest, leaves its gap."""
+        if seq > self.last:
+            return False
+        for at, (first, last) in enumerate(self.gaps):
+            if first <= seq <= last:
+                self.gaps[at:at + 1] = [span for span in ((first, seq - 1), (seq + 1, last)) if span[0] <= span[1]]
+                return False
+        return True
+
+
 class Tracker:
     """Each session's account of what the live PC saw, of the `sessions` sessions seen most
     recently. `lines`, lines read; `last_received_s`, the receipt time of the last frame seen;
@@ -123,8 +153,7 @@ class Tracker:
         self._keep = check_sessions(sessions)
         #: Each session's account, the most recently seen last.
         self._sessions: dict[str | None, _Seen] = {}
-        #: Each publisher's last `seq` seen, and the session of that line.
-        self._seq: dict[str, tuple[int, str]] = {}
+        self._heard: dict[str, _Heard] = {}
         #: Lines dropped on this PC that no `seq` gap has accounted for yet.
         self._local = 0
         #: The subscriber's `fell_behind` as last handed in.
@@ -141,14 +170,14 @@ class Tracker:
 
     def _forget(self) -> None:
         """Forget the oldest sessions beyond the `sessions` kept, never the current one nor what
-        came before any session, and every publisher no kept session last heard from."""
+        came before any session, and every publisher no kept session heard."""
         named = [session for session in self._sessions if session is not None]
         for session in named[:max(0, len(named) - self._keep)]:
             if session != self.current_session:
                 del self._sessions[session]
-        heard = {seen.publisher for seen in self._sessions.values()}
-        for publisher in [publisher for publisher in self._seq if publisher not in heard]:
-            del self._seq[publisher]
+        heard = {publisher for seen in self._sessions.values() for publisher in seen.publishers}
+        for publisher in [publisher for publisher in self._heard if publisher not in heard]:
+            del self._heard[publisher]
 
     def take(self, item: Frame | Label | None, fell_behind: int = 0) -> Accepted | None:
         """One item from `Subscriber.get`, with the subscriber's `fell_behind` read **after** it
@@ -177,28 +206,38 @@ class Tracker:
 
     def see(self, frame: Frame) -> Accepted | None:
         """One frame: its gaps accounted for, its line decoded. `None` when the line cannot be
-        read, which is labeled with why."""
+        read, which is labeled with why, or when it was seen before (the same `seq` of the same
+        publisher), of which nothing is said."""
         envelope = frame.envelope
         self.last_received_s = frame.received_s
+        heard = self._heard.get(envelope.publisher)
+        if heard is not None and heard.repeats(envelope.seq):
+            return None
         before, self.current_session = self.current_session, envelope.session
         seen = self._account(envelope.session)
 
         gap = 0
-        last, last_session = self._seq.get(envelope.publisher, (None, None))
-        if last is not None and envelope.seq > last + 1:
-            gap = envelope.seq - last - 1
+        if heard is None:
+            heard = self._heard[envelope.publisher] = _Heard(-1, envelope.session)
+            if envelope.seq:
+                heard.gaps.append((0, envelope.seq - 1))
+        elif envelope.seq > heard.last + 1:
+            gap = envelope.seq - heard.last - 1
+            heard.gaps = [*heard.gaps, (heard.last + 1, envelope.seq - 1)][-GAPS_KEPT:]
             here = min(gap, self._local)
             self._local -= here
             seen.dropped += gap - here
-            if last_session != envelope.session and last_session in self._sessions:
-                self._sessions[last_session].dropped += gap - here
+            if heard.session != envelope.session and heard.session in self._sessions:
+                self._sessions[heard.session].dropped += gap - here
             if before != envelope.session:  # noted (`note`) in the session seen before this one
                 seen.fell_behind += here
-        self._seq[envelope.publisher] = envelope.seq, envelope.session
+        if envelope.seq > heard.last:
+            heard.last, heard.session = envelope.seq, envelope.session
         restart = seen.publisher is not None and seen.publisher != envelope.publisher
         if restart:
             seen.restarts += 1
         seen.publisher = envelope.publisher
+        seen.publishers.add(envelope.publisher)
         if envelope.demo:
             seen.demo = True
 
@@ -244,6 +283,8 @@ class Tracker:
             why = "a line that is not UTF-8"
         except ValueError:
             why = "a line that is not JSON"
+        except RecursionError:
+            why = "a line nested too deep to read"
         else:
             if not isinstance(line, dict):
                 why = "a line that is not a JSON object"

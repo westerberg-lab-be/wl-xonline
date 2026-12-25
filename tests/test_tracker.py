@@ -403,10 +403,10 @@ def test_unreadable_frames_are_counted_by_why():
                       for _, why in UNREADABLE.values()}
 
     for seq, (name, (line, why)) in enumerate(UNREADABLE_LINES.items()):
-        read = parse([_envelope(seq=seq), line], 1.0)
+        read = parse([_envelope(seq=2 * seq), line], 1.0)
         assert isinstance(read, Frame), name
         assert tracker.take(read) is None, name
-        assert tracker.see(parse([_envelope(seq=seq), line], 1.0)) is None, name
+        assert tracker.see(parse([_envelope(seq=2 * seq + 1), line], 1.0)) is None, name
     assert tracker.lines == 0
     counted = {label.text: label.count for label in tracker.labels(S1) if label.kind == "unreadable"}
     assert counted == {f"unreadable: {why}": 2 * sum(1 for _, w in UNREADABLE_LINES.values()
@@ -510,3 +510,91 @@ def test_demo_is_labeled(frame):
     real = Tracker()
     _feed(real, [frame(1, seq=0, session=S2)])
     assert _kinds(real, S2) == ["rig_scored"]
+
+
+# --- A line received twice, and a broken one ------------------------------------------------
+
+
+def test_a_line_received_again_is_not_taken_again(frame):
+    """The same `seq` of the same publisher: not a second trial, and nothing is said of it."""
+    tracker = Tracker()
+    frames = [frame(n, seq=n - 1) for n in range(1, 11)]
+    accepted = _feed(tracker, [*frames[:5], frames[4], *frames[5:], frames[0], frames[9]])
+    assert [a.line["trial_number"] for a in accepted if a is not None] == list(range(1, 11))
+    assert tracker.lines == 10 and _kinds(tracker) == ["rig_scored"] and tracker.partial(S1) is False
+    # A broken line is one too, and another publisher's same seq is another line.
+    broken = frame(seq=10, line="{")
+    assert _feed(tracker, [broken, broken]) == [None, None]
+    assert _one(tracker, "unreadable").count == 1
+    assert tracker.see(frame(11, seq=0, publisher=P2)) is not None
+    assert tracker.see(frames[3]) is None and _one(tracker, "restarted").count == 1  # the first's, still known
+
+
+def test_a_line_of_an_earlier_session_received_again_does_not_bring_it_back(frame):
+    tracker = Tracker()
+    first = frame(1, seq=0)
+    _feed(tracker, [first, frame(1, seq=1, session=S2), first])
+    assert tracker.current_session == S2
+
+
+def test_a_line_that_comes_late_is_taken_once(frame):
+    """A `seq` a gap passed over was never seen: its line counts when it comes, once. What was said
+    lost stays said, the careful side."""
+    tracker = Tracker()
+    late, before = frame(4, seq=3), frame(1, seq=0)
+    accepted = _feed(tracker, [frame(2, seq=1), frame(6, seq=5), late, late, frame(5, seq=4), before, before])
+    assert [None if a is None else a.line["trial_number"] for a in accepted] == [2, 6, 4, None, 5, 1, None]
+    assert tracker.partial(S1) is True
+
+
+def test_what_is_remembered_of_the_lines_seen_stays_small(frame, monkeypatch):
+    """Whole or with every other line lost, a long session keeps at most `GAPS_KEPT` gaps."""
+    monkeypatch.setattr("wl_xlivefeed.tracker.GAPS_KEPT", 5)
+    tracker = Tracker()
+    frames = {n: frame(n, seq=2 * n) for n in range(1, 40)}
+    _feed(tracker, frames.values())
+    (heard,) = tracker._heard.values()
+    assert len(heard.gaps) == 5
+    assert _feed(tracker, frames.values()) == [None] * 39 and tracker.lines == 39
+
+
+def test_absurdly_nested_json_is_a_broken_line(frame):
+    tracker = Tracker()
+    deep = "[" * 200_000 + "]" * 200_000
+    assert tracker.see(frame(seq=0, line='{"trial_number": 1, "params": ' + deep + "}")) is None
+    assert _one(tracker, "unreadable").text == "unreadable: a line nested too deep to read"
+    said = parse([deep.encode(), b"{}"], 1.0)
+    assert (said.kind, said.text) == ("unreadable", "unreadable: an envelope nested too deep to read")
+
+
+# --- Long labels ----------------------------------------------------------------------------
+
+
+def test_a_long_list_of_trials_is_cut_and_says_so():
+    """The first trials are named, how many are not is said, and the count is of all."""
+    most = labels.TRIALS_NAMED
+    whole = labels.late_join(most + 1)
+    assert len(whole.trials) == most and whole.trials_left_out == 0
+    late = labels.late_join(20_000)
+    assert late.trials == tuple(range(1, most + 1))
+    assert (late.count, late.trials_left_out) == (19_999, 19_999 - most)
+    assert late.text == "joined at trial 20000; trials 1-19999 not seen"
+
+    odd = range(1, 20_001, 2)
+    for label, count in ((labels.no_line(odd), 10_000), (labels.restarted(1, odd), 1),
+                         (labels.another_animal(odd), 10_000)):
+        assert (label.count, label.trials_left_out) == (count, 10_000 - most), label.kind
+        assert len(label.text) < 400, label.kind
+    assert labels.spans(odd).endswith(", 39 and 9980 more")
+    assert "at trials 1, 3, 5, " in labels.another_animal(odd).text
+    assert labels.another_animal(odd).text.endswith(
+        ", 39 and 9980 more: only the trials of the animal named are counted")
+
+    gaps = labels.no_line((), [(1, n, n + 3) for n in range(1, 2000, 5)])
+    assert gaps.count == 400 and len(gaps.text) < 2500
+    assert gaps.text.endswith("; 380 more trials in 380 other gaps wrote no line")
+
+
+def test_a_refused_declarations_many_problems_are_cut_and_say_so():
+    said = labels.declaration_refused("a.toml", [f"problem {n} " + "x" * 5000 for n in range(300)])
+    assert said.count == 300 and len(said.text) < 7000 and said.text.endswith("; and 280 more")

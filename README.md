@@ -22,6 +22,7 @@ wlxlf run --stream tcp://RIG:PORT --stream-key READER.key --xtasks ../wl-xtasks 
 
 `--stream-key` is this reader's key file, made on the rig by `wlx trial-stream-key reader`;
 `--token-file` holds the bearer token every request must carry. Both stay outside any git checkout.
+The views are plain HTTP, the token too, so serve them on the lab's own network only.
 It serves `GET /health`, `GET /views` and the views' figures, read-only (`wlxlf run --help` lists the
 settings, each default labeled). `wlxlf schemas export DIR` writes `views.json`, the contract wl.works
 and the console read; `docs/fixtures/` holds samples.
