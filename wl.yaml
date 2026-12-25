@@ -32,11 +32,11 @@ builds_on: [dws, mws]
 
 third_party:
   - name: python
-    constraint: ">=3.11"
+    constraint: ">=3.13"
     why: >-
-      The floor wl-xeval and wl-xcon share; `tomllib`, which reads a task's
+      The lab runs 3.13 only (2026-12-20); `tomllib`, which reads a task's
       analysis declaration, entered the standard library in 3.11. CI runs
-      3.11 and 3.13.
+      3.13.
   - name: pyzmq
     constraint: ">=26.4"
     why: >-
@@ -94,3 +94,46 @@ consumes:
     why: >-
       Each trial's record line, as the rig writes it, published by wl-xcon on
       a PUB socket of its own; the only input analyzed live in phase 1.
+
+learnings:
+  - at: docs/pitfalls.md
+    topics: [testing, mutation, ci]
+    what: >-
+      Failure modes this package is designed against: a neighbor's checkout
+      that is missing reads green, the mutation harness's exit code is not its
+      verdict, a copied tool drifts from its original, a README is not a
+      registry.
+
+tools:
+  - name: mutate
+    at: tools/mutate.py
+    topics: [testing, mutation]
+    what: >-
+      Proves a test can fail: neuters one function (or sweeps a module), runs
+      the suite and reports whether a test noticed. A copy of wl-xcon's.
+    forked_from:
+      package: wl-xcon
+      at: tools/mutate.py
+      commit: 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8
+
+  - name: mutation-gate
+    at: tools/mutation_gate.py
+    topics: [testing, mutation, ci]
+    what: >-
+      Selects the modules a change needs mutated and shards the functions
+      across CI machines. A copy of wl-xcon's.
+    forked_from:
+      package: wl-xcon
+      at: tools/mutation_gate.py
+      commit: 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8
+
+  - name: suite-progress
+    at: tools/suite_progress/
+    topics: [testing, mutation]
+    what: >-
+      The pytest plugin mutate.py loads to record which tests started, failed
+      and finished in a suite it had to kill. A copy of wl-xcon's.
+    forked_from:
+      package: wl-xcon
+      at: tools/suite_progress/
+      commit: 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8

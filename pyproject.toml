@@ -9,7 +9,7 @@ description = "Each task's live analyses during a session: wl-xeval's blocks on 
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
     # The SUB end of wl-xcon's trial stream. The floor is wl-xcon's `console` extra's (its
     # `pyproject.toml`: `Socket.recv_into` entered pyzmq in 26.4), so one pyzmq serves both ends.

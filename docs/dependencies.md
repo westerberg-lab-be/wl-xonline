@@ -7,7 +7,7 @@ read from the project's own files is marked UNVERIFIED.
 
 ## Runtime
 
-- **Python** (`>=3.11`) — the floor wl-xeval and wl-xcon share; `tomllib` reads a task's declaration. License: the Python Software Foundation License Version 2, the `LICENSE.txt` shipped with Python 3.13.9, read 2026-12-06.
+- **Python** (`>=3.13`) — the lab runs 3.13 only (2026-12-20); `tomllib` reads a task's declaration. License: the Python Software Foundation License Version 2, the `LICENSE.txt` shipped with Python 3.13.9, read 2026-12-06.
 - **pyzmq** (`>=26.4`) — the SUB end of wl-xcon's trial stream; the floor is wl-xcon's `console` extra's. License: `BSD-3-Clause`, the `License-Expression` of pyzmq 27.3.0's wheel, with its `LICENSE.md`; the wheel also bundles libzmq (`LICENSE.zeromq.txt`, Mozilla Public License 2.0), libsodium (`LICENSE.libsodium.txt`, ISC) and tornado's license text (`LICENSE.tornado.txt`, Apache-2.0), read 2026-12-06.
 
 - **wl-xeval** (pinned to `ea73276b901cb4a50a7e3cb8717d2232d6dacca0`, its `build-1`) — the live blocks are its own, run by its runner on the trials seen; installed from GitHub at the pin, and its checkout at the pin read for its session fixtures in tests. Repinned to a commit on its `main` before this package's merge (XO-007). License: Apache-2.0; its `LICENSE` is a byte copy of this repository's, compared 2026-12-06.
