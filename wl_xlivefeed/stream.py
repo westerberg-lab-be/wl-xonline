@@ -101,6 +101,16 @@ _KEYS = (
 )
 
 
+def read_json(raw: bytes) -> object:
+    """`raw` as JSON. Beside what `json.loads` raises, a `UnicodeEncodeError` for text holding half a
+    character (one `\\ud800` to `\\udfff` without its other half): JSON can write it, UTF-8 cannot, so no view
+    naming it could be served."""
+    value = json.loads(raw.decode("utf-8"))
+    if b"\\ud" in raw.lower():
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    return value
+
+
 def parse(parts: list[bytes], received_s: float) -> Frame | Label:
     """One message off the socket, received at `received_s`: a `Frame`, or a `Label` saying why
     it is not one (`unreadable`), or that its stream schema is not one read here
@@ -111,7 +121,9 @@ def parse(parts: list[bytes], received_s: float) -> Frame | Label:
             f"(its envelope, the line)")
     head, line = parts
     try:
-        envelope = json.loads(bytes(head).decode("utf-8"))
+        envelope = read_json(bytes(head))
+    except UnicodeEncodeError:
+        return labels.unreadable("an envelope holding half a character")
     except ValueError:
         return labels.unreadable("an envelope that is not JSON")
     except RecursionError:

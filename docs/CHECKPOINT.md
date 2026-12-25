@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-25)
 
-**Build 1 is done and ready to merge: T0 to T6 of the plan and T7's check 10.** The package was wl-xonline until
+**Build 1 is done and merged (2026-12-25): T0 to T6 of the plan and T7's check 10.** The package was wl-xonline until
 2026-12-25: `wl_xlivefeed`, `wlxlf` and `WLXLF_` are the names now, the dated plan, spec, asks and measurements keep the
 old ones, and the backlog's IDs stay XO. The live PC is not bought (XO-001).
 
@@ -36,11 +36,10 @@ or first on `PYTHONPATH`.
 
 ## What is next
 
-1. CI on this branch, every job read to its end; then the merge.
-2. Right after the merge, the GitHub repository is renamed to `wl-xlivefeed`, and wl-orchestrator's registry follows
-   with the new slug and remote and `active` (XO-010).
-3. wl.works is told of the fields (`docs/pending-wl-works-amendments.md`), and wl-xcon of the names: its documents and
-   its integration gate say `wl-xonline` and `wlxo`.
+1. The branch `figure-owner` (a figure's answer says whose it is): its review and CI, then the merge.
+2. wl-orchestrator's registry follows the rename with the new slug and remote and `active` (XO-010).
+3. wl.works is told of the fields and of a figure's two headers (`docs/pending-wl-works-amendments.md`), and wl-xcon of
+   the names: its documents and its integration gate said `wl-xonline` and `wlxo` on 2026-12-25.
 4. T8, the console's live pane (wl-xcon), and T9.
 
 ## Open with the PI

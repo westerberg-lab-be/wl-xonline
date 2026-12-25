@@ -21,6 +21,13 @@ a path but a route's (a client may put anything, the token too, in a path).
 - `GET /views/<task>/<block>/<figure>.png`: a figure the current views name, as PNG. Only a path
   that is the `href` of a `FigureRef` in the current views is one; any other is a `404`.
 
+**A figure says whose it is**, as its path does not: the animals, or the sessions, may change between a
+reader's fetch of the views and of the figure. `X-Wlxlf-Session` and `X-Wlxlf-Subject` are the views'
+`session.id` and `session.subject`, letter for letter, percent-encoded as UTF-8 (any id the stream
+carries is then a safe header value). They are taken from the key the figure was found and made by
+(`views.FigureKey`), never read again from the runner. No `X-Wlxlf-Subject` means that the animal is not
+known, and matches only a null `subject`. No other answer carries either.
+
 Every other path is one JSON `404`. A figure over `FIGURE_MAX_BYTES` or without PNG's signature is
 refused whole with a JSON `500` naming why, never cut (wl.works' ask (b)); so would be views whose
 stream and session alone were over `VIEWS_MAX_BYTES`.
@@ -32,7 +39,7 @@ network (its Goal 3), beside the rig; bind it there, never to an address the int
 **A figure is rendered on request, once for each time its block drew it.** `render(task, block,
 figure)` gives the figure's key and a way to make its PNG, or None; the PNG is made under one
 lock (matplotlib's Agg renderer, one figure at a time) and kept by its key, which names the
-session, the task, the block, the figure and the trials seen when it was drawn
+session, the animal, the task, the block, the figure and the rows its block had when it was drawn
 (`live.LiveRunner.figure`). Only figures the current views name are kept, so what is held is
 bounded by them.
 
@@ -49,15 +56,15 @@ import hmac
 import json
 import sys
 import threading
-from collections.abc import Callable, Hashable
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TextIO
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from wl_xlivefeed import views as _views
-from wl_xlivefeed.views import Views
+from wl_xlivefeed.views import FigureKey, Views
 
-__all__ = ["PNG_SIGNATURE", "REQUEST_TIMEOUT_S", "Render", "Server", "health", "serve"]
+__all__ = ["PNG_SIGNATURE", "REQUEST_TIMEOUT_S", "Render", "Server", "health", "owner", "serve"]
 
 #: The eight bytes every PNG begins with (the PNG specification, section 5.2).
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -66,7 +73,7 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 REQUEST_TIMEOUT_S = 10.0
 
 #: `render(task, block, figure)`: the figure's key and a callable making its PNG, or None.
-Render = Callable[[str, str, str], "tuple[Hashable, Callable[[], bytes]] | None"]
+Render = Callable[[str, str, str], "tuple[FigureKey, Callable[[], bytes]] | None"]
 
 _JSON = "application/json; charset=utf-8"
 
@@ -113,16 +120,24 @@ def health(views: Views, *, views_bytes: int | None = None) -> dict:
     return {"verdict": "ok", "readings": readings, "actions": []}
 
 
+def owner(key: FigureKey) -> dict[str, str]:
+    """The headers saying whose the figure of `key` is, each value percent-encoded UTF-8 with only
+    letters, digits and `-._~` as they are; no `X-Wlxlf-Subject` where the animal is not known."""
+    named = {"X-Wlxlf-Session": key.session, "X-Wlxlf-Subject": key.subject}
+    return {name: quote(value, safe="") for name, value in named.items() if value is not None}
+
+
 class _Figures:
     """The PNGs made, by figure path, each with the key it was made for; only the current views'."""
 
     def __init__(self, render: Render) -> None:
         self._render = render
-        self._held: dict[str, tuple[Hashable, bytes]] = {}
+        self._held: dict[str, tuple[FigureKey, bytes]] = {}
         self._lock = threading.Lock()
 
-    def png(self, path: str, task: str, block: str, figure: str, named: set[str]) -> bytes | None:
-        """The PNG of the figure at `path`, made only when its key changed; None when the runner
+    def png(self, path: str, task: str, block: str, figure: str, named: set[str]
+            ) -> tuple[FigureKey, bytes] | None:
+        """The PNG of the figure at `path`, with the key it was made for, made only when its key changed; None when the runner
         holds no such figure. Every held figure `named` does not hold is let go."""
         found = self._render(task, block, figure)
         if found is None:
@@ -131,12 +146,12 @@ class _Figures:
         with self._lock:
             held = self._held.get(path)
             if held is not None and held[0] == key:
-                return held[1]
+                return held
             png = make()
             self._held[path] = (key, png)
             for gone in [other for other in self._held if other not in named]:
                 del self._held[gone]
-            return png
+            return key, png
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -208,19 +223,21 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._route = path
         try:
-            png = self.server.figures.png(path, *found, named)
+            made = self.server.figures.png(path, *found, named)
         except Exception as error:  # a block's figure that will not render fails alone
             self._refuse(f"the figure could not be rendered: {type(error).__name__}", head)
             return
-        if png is None:
+        if made is None:
             self._send(404, _body({"error": "not found"}), _JSON, head=head)
-        elif not png.startswith(PNG_SIGNATURE):
+            return
+        key, png = made
+        if not png.startswith(PNG_SIGNATURE):
             self._refuse("the figure is not a PNG", head)
         elif len(png) > _views.FIGURE_MAX_BYTES:
             self._refuse(f"the figure is {len(png)} bytes, over FIGURE_MAX_BYTES ({_views.FIGURE_MAX_BYTES}); "
                          "refused whole", head)
         else:
-            self._send(200, png, "image/png", head=head)
+            self._send(200, png, "image/png", head=head, extra=owner(key))
 
     def _refuse(self, why: str, head: bool) -> None:
         self.server.log.write(f"wlxlf http: refused: {why}\n")

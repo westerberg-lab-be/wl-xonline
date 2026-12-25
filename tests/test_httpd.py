@@ -13,6 +13,7 @@ import io
 import json
 import socket
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from wl_xgameover.report import BlockEntry
@@ -21,9 +22,9 @@ from wl_xlivefeed import cli, httpd, views
 from wl_xlivefeed.httpd import PNG_SIGNATURE
 from wl_xlivefeed.labels import rig_scored
 from wl_xlivefeed.live import LiveRunner
-from wl_xlivefeed.stream import Envelope, Frame
+from wl_xlivefeed.stream import Envelope, Frame, parse
 from wl_xlivefeed.tracker import Tracker
-from wl_xlivefeed.views import FigureRef, LiveBlock, RunnerInfo, SessionInfo, StreamState, TaskView, Views
+from wl_xlivefeed.views import FigureKey, FigureRef, LiveBlock, RunnerInfo, SessionInfo, StreamState, TaskView, Views
 
 TOKEN = "Tk-0123456789abcdef-ZZ"
 GOOD = {"Authorization": f"Bearer {TOKEN}"}
@@ -45,10 +46,14 @@ def _views(*, receiving: bool = True, session: bool = True, age: float | None = 
                  labels=[rig_scored()], tasks=[TaskView(task="popout_search", trials_seen=seen, partial=False, blocks=[block])])
 
 
+def _key(session: str = "2027-01-14_01", subject: str | None = "REFERENCE", taken: int = 3) -> FigureKey:
+    return FigureKey(session, subject, "popout_search", "outcome_grid", "grid", taken)
+
+
 class _Render:
     """A renderer of the test's: the key it is told, a PNG-signed body, and how often it made one."""
 
-    def __init__(self, key=("2027-01-14_01", 3)) -> None:
+    def __init__(self, key=_key()) -> None:
         self.key, self.made, self.asked, self.drawn = key, 0, [], {"grid"}
 
     def __call__(self, task, block, figure):
@@ -173,7 +178,7 @@ def test_a_figure_is_png_and_cached_by_trials_seen(served):
     status, sent, empty = _ask(server, "HEAD", GRID, GOOD)
     assert status == 200 and empty == b"" and int(sent["Content-Length"]) == len(body)
     assert render.made == 1
-    render.key = ("2027-01-14_01", 4)
+    render.key = _key(taken=4)
     state["views"] = _views(seen=4)
     again = _ask(server, "GET", GRID, GOOD)[2]
     assert render.made == 2 and again != body and b"4" in again
@@ -191,7 +196,7 @@ def test_only_the_current_views_figures_are_kept(served):
     assert _ask(server, "GET", other, GOOD)[0] == 200
     assert sorted(held) == sorted([GRID, other])
     state["views"] = _views(figures=("grid",))
-    render.key = ("2027-01-15_01", 1)
+    render.key = _key("2027-01-15_01", taken=1)
     assert _ask(server, "GET", GRID, GOOD)[0] == 200
     assert list(held) == [GRID]
     state["views"] = _views(figures=())
@@ -383,3 +388,125 @@ def test_views_over_their_bound_are_served_shortened_and_health_stays_ok(served,
     assert status == 200 and len(body) < size
     assert answer["left_out"] and answer["session"]["id"] == state["views"].session.id
     assert json.loads(_ask(server, "GET", "/health", GOOD)[2])["verdict"] == "ok"
+
+
+# --- Whose figure it is ---------------------------------------------------------------------
+
+
+def _owner(headers: dict) -> tuple[str | None, str | None]:
+    """The session and the animal a figure's answer names, read as a reader reads them."""
+    return tuple(None if held is None else unquote(held, errors="strict")
+                 for held in (headers.get("X-Wlxlf-Session"), headers.get("X-Wlxlf-Subject")))
+
+
+def _fed(root: Path, xgameover_sessions):
+    """A live PC with the pop-out's declaration, and `feed(subject, session=...)`: the pop-out's
+    three trials, that animal's, its blocks run on them."""
+    folder = xgameover_sessions["popout-standard/sessions/2027-01-14_01"]
+    lines = [json.loads(line) for line in (folder / "xcon" / "trials.jsonl").read_bytes().splitlines()]
+    path = root / "tasks" / "popout_search" / "analysis.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text((DECLARATIONS / "popout_live.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    live = cli._Live(endpoint="tcp://rig:5600", xtasks=root, every_trials=1, sessions=4, quiet_after=1e9, refresh=1e9)
+    sent = []
+
+    def feed(subject: str | None, session: str = "2027-01-14_01", run: bool = True) -> None:
+        for line in lines:
+            line = {**line, "trial_number": len(sent) + 1, "subject": subject}
+            head = {"schema": 1, "publisher": "aa", "seq": len(sent), "session": session, "task": "popout_search",
+                    "run": 0, "demo": False}
+            sent.append(line)
+            live.take(parse([json.dumps(head).encode(), json.dumps(line).encode()], 1.0), 0)
+        if run:
+            live.runner.finish()
+            live._published = (live._build(), 1.0)
+
+    return live, feed
+
+
+def test_a_figure_says_whose_it_is_when_the_animals_change_between(served, tmp_path, xgameover_sessions):
+    """The views are read, another animal comes, the figure is read: it is the second's, and says so,
+    in the text the views name it by, letter for letter."""
+    live, feed = _fed(tmp_path, xgameover_sessions)
+    server = httpd.serve(live.views, host="127.0.0.1", port=0, token=TOKEN, render=live.render, log=io.StringIO())
+    try:
+        def read() -> tuple[tuple, tuple, bytes]:
+            session = json.loads(_ask(server, "GET", "/views", GOOD)[2])["session"]
+            status, sent, body = _ask(server, "GET", GRID, GOOD)
+            assert status == 200
+            return (session["id"], session["subject"]), _owner(sent), body
+
+        feed("Ziggy")
+        held, owner, first = read()
+        assert held == owner == ("2027-01-14_01", "Ziggy")
+        feed("bowie")
+        status, sent, _ = _ask(server, "GET", GRID, GOOD)
+        assert status == 200 and _owner(sent) == ("2027-01-14_01", "bowie") != held
+        assert _owner(_ask(server, "HEAD", GRID, GOOD)[1]) == ("2027-01-14_01", "bowie")
+        # The first is back, spelled otherwise (one animal, wl-xcon's rule), before its blocks run again.
+        feed("ZIGGY", run=False)
+        held, owner, _ = read()
+        assert held == owner == ("2027-01-14_01", "ZIGGY")
+        feed("bowie", session="2027-01-14_02")
+        held, owner, _ = read()
+        assert held == owner == ("2027-01-14_02", "bowie")
+        feed(None, session="2027-01-14_03")
+        held, owner, _ = read()
+        assert held == owner == ("2027-01-14_03", None)
+        for strange in ("a\r\nX-Evil: 1", "Zoë 100%41 ☃", "a b/c?d,\t\x00"):
+            feed(strange, session=strange)
+            held, owner, _ = read()
+            assert held == owner == (strange, strange)
+            assert "X-Evil" not in _ask(server, "GET", GRID, GOOD)[1]
+    finally:
+        server.close()
+
+
+def test_a_held_figure_is_sent_under_its_own_name_alone(served):
+    """Two animals, two sessions, as many trials each: the PNG and the names in its answer are of one
+    key, whichever was made last."""
+    server, _, render = served()
+    keys = [_key(subject="two"), _key(subject="one"), _key("2027-01-15_01", "one"), _key(subject=None)]
+    for key in [*keys, *reversed(keys)]:
+        render.key = key
+        for _ in range(2):
+            _, sent, body = _ask(server, "GET", GRID, GOOD)
+            assert body == PNG_SIGNATURE + f"png {key}".encode()
+            assert _owner(sent) == (key.session, key.subject)
+
+
+def test_the_names_sent_are_the_ones_the_figure_was_found_by(served):
+    """The animal changes while the figure is drawn: the answer still names the one drawn."""
+    server, _, render = served()
+
+    class _Changing(_Render):
+        def __call__(self, task, block, figure):
+            key, make = super().__call__(task, block, figure)
+
+            def slow() -> bytes:
+                self.key = _key(subject="two")
+                return make()
+
+            return key, slow
+
+    server, state, _ = served(render=_Changing(_key(subject="one")))
+    state["views"] = state["views"].model_copy(update={
+        "session": SessionInfo(id="2027-01-14_01", subject="two", demo=False)})
+    _, sent, _ = _ask(server, "GET", GRID, GOOD)
+    assert _owner(sent) == ("2027-01-14_01", "one")
+
+
+def test_no_answer_but_a_figures_names_an_animal_in_its_headers(served, monkeypatch):
+    server, _, render = served(_views(figures=("grid", "other")))
+    monkeypatch.setattr(views, "FIGURE_MAX_BYTES", 10)
+    for path, headers, code in ((GRID, {}, 401), (GRID.replace("grid.png", "other.png"), GOOD, 404),
+                                (GRID.replace("grid.png", "none.png"), GOOD, 404), (GRID, GOOD, 500),
+                                ("/views", GOOD, 200), ("/health", GOOD, 200)):
+        status, sent, _ = _ask(server, "GET", path, headers)
+        assert status == code and not [name for name in sent if name.lower().startswith("x-wlxlf")], path
+
+
+def test_an_owners_name_is_encoded_but_for_its_plain_characters():
+    assert httpd.owner(_key("2027-01-14_01", "a/b c%~.Z")) == {
+        "X-Wlxlf-Session": "2027-01-14_01", "X-Wlxlf-Subject": "a%2Fb%20c%25~.Z"}
+    assert httpd.owner(_key("s/1", None)) == {"X-Wlxlf-Session": "s%2F1"}

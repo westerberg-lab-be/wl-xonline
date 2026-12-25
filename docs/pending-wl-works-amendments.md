@@ -26,6 +26,12 @@ Nobody read the views yet, so the schema's number stays 1. `docs/schemas/views.j
   that, never the reaction time; null, never 0, where a trial has none; compare it within one task only.
 - **`session.subject` is the animal last named.** A session whose lines name another shows that one's trials alone,
   with a label of a new kind, `another_animal`; a page tied to one animal must read it again with each answer.
+- **A figure's answer says whose it is**, as its path names no session and no animal, and either may have changed since
+  the views were read. `X-Wlxlf-Session` and `X-Wlxlf-Subject` hold the view's `session.id` and `session.subject`,
+  letter for letter, percent-encoded as UTF-8 (`decodeURIComponent` reads them). **The reader decodes both, compares
+  them as text with the view it holds, and drops a figure where either differs.** No `X-Wlxlf-Subject` means that the
+  animal is not known, and matches only a null `subject`. A copy kept in memory (W2) is kept by the subject too.
+  A figure may be a few trials behind the counts beside it, as blocks run on a refresh; that is no reason to drop it.
 - A block may be `skipped` with "the live PC holds none of the animal's earlier sessions" (`history`).
 
 wl-xonline's asks of wl.works, written here in the requesting repository for wl.works to accept, amend or refuse,

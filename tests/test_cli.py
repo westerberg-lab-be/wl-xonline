@@ -269,7 +269,7 @@ def test_a_figure_is_rendered_by_wl_xgameovers_own_renderer(tmp_path, xgameover_
                         1.0), 0)
     monkeypatch.setattr(figures, "render_png", render_png)
     key, make = live.render("popout_search", "outcome_grid", "grid")
-    assert key == ("2027-01-14_01", "reference", "popout_search", "outcome_grid", "grid", 3)
+    assert key == ("2027-01-14_01", "REFERENCE", "popout_search", "outcome_grid", "grid", 3)
     assert rendered == []
     assert make() == b"\x89PNG\r\n\x1a\ndrawn"
     _, figure = live.runner.figure("popout_search", "outcome_grid", "grid")

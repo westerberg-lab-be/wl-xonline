@@ -20,7 +20,8 @@ the line, and keeps, by session id, what every live number must be labeled with
 - **a line dropped on this PC** (`fell_behind`): the subscriber's own count, handed in with each
   item, so that the `seq` gap it leaves is said as this PC's and never as the network's;
 - what `parse` could not read (`unreadable`, `stream_schema`), and lines it read whose part 1
-  cannot be (`unreadable`), each counted by its reason;
+  cannot be (`unreadable`), each counted by its reason. The gap a message leaves whose envelope could
+  not be read is not said lost as well;
 - **a line received again** (the same `seq` of the same publisher) is not taken again, and nothing is
   said of it: every line counts once. One that comes late, into a gap, is new; that it was said lost
   stays said, so a count is still "at least";
@@ -47,13 +48,12 @@ before its first line. Within a session, what grows is one entry for each trial 
 
 from __future__ import annotations
 
-import json
 import string
 from dataclasses import dataclass, field, replace
 
 from wl_xlivefeed import labels, lines
 from wl_xlivefeed.labels import Label
-from wl_xlivefeed.stream import Frame
+from wl_xlivefeed.stream import Frame, read_json
 
 #: The kinds `note` takes: what `parse` and the subscriber say.
 _NOTED = frozenset({"unreadable", "stream_schema", "fell_behind"})
@@ -156,6 +156,8 @@ class Tracker:
         self._heard: dict[str, _Heard] = {}
         #: Lines dropped on this PC that no `seq` gap has accounted for yet.
         self._local = 0
+        #: Messages whose envelope could not be read since the last frame: each may have taken a `seq`.
+        self._headless = 0
         #: The subscriber's `fell_behind` as last handed in.
         self._fell_behind = 0
         self.lines = 0
@@ -190,6 +192,7 @@ class Tracker:
             return None
         if isinstance(item, Label):
             self.note(item)
+            self._headless += item.kind == "unreadable"
             return None
         return self.see(item)
 
@@ -226,13 +229,15 @@ class Tracker:
             heard.gaps = [*heard.gaps, (heard.last + 1, envelope.seq - 1)][-GAPS_KEPT:]
             here = min(gap, self._local)
             self._local -= here
-            seen.dropped += gap - here
+            lost = gap - here - min(gap - here, self._headless)
+            seen.dropped += lost
             if heard.session != envelope.session and heard.session in self._sessions:
-                self._sessions[heard.session].dropped += gap - here
+                self._sessions[heard.session].dropped += lost
             if before != envelope.session:  # noted (`note`) in the session seen before this one
                 seen.fell_behind += here
         if envelope.seq > heard.last:
             heard.last, heard.session = envelope.seq, envelope.session
+        self._headless = 0
         restart = seen.publisher is not None and seen.publisher != envelope.publisher
         if restart:
             seen.restarts += 1
@@ -278,9 +283,11 @@ class Tracker:
         counted unreadable with why."""
         why = None
         try:
-            line = json.loads(raw.decode("utf-8"))
+            line = read_json(raw)
         except UnicodeDecodeError:
             why = "a line that is not UTF-8"
+        except UnicodeEncodeError:
+            why = "a line holding half a character"
         except ValueError:
             why = "a line that is not JSON"
         except RecursionError:
