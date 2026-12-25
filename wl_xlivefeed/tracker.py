@@ -47,13 +47,12 @@ before its first line. Within a session, what grows is one entry for each trial 
 
 from __future__ import annotations
 
-import json
 import string
 from dataclasses import dataclass, field, replace
 
 from wl_xlivefeed import labels, lines
 from wl_xlivefeed.labels import Label
-from wl_xlivefeed.stream import Frame
+from wl_xlivefeed.stream import Frame, read_json
 
 #: The kinds `note` takes: what `parse` and the subscriber say.
 _NOTED = frozenset({"unreadable", "stream_schema", "fell_behind"})
@@ -278,9 +277,11 @@ class Tracker:
         counted unreadable with why."""
         why = None
         try:
-            line = json.loads(raw.decode("utf-8"))
+            line = read_json(raw)
         except UnicodeDecodeError:
             why = "a line that is not UTF-8"
+        except UnicodeEncodeError:
+            why = "a line holding half a character"
         except ValueError:
             why = "a line that is not JSON"
         except RecursionError:

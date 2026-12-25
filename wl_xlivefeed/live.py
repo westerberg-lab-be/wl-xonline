@@ -86,7 +86,7 @@ from wl_xlivefeed import labels, lines
 from wl_xlivefeed.labels import Label
 from wl_xlivefeed.lines import Unreadable
 from wl_xlivefeed.tracker import SESSIONS, Accepted, Tracker, animal_id, check_sessions
-from wl_xlivefeed.views import RECENT_TRIALS, FigureRef, LiveBlock, RecentTrial, SessionInfo, TaskView, pane_hint
+from wl_xlivefeed.views import RECENT_TRIALS, FigureKey, FigureRef, LiveBlock, RecentTrial, SessionInfo, TaskView, pane_hint
 
 __all__ = ["LIVE", "RECENT_TRIALS", "REFRESH_S", "LiveRunner", "Unreadable", "not_live"]
 
@@ -350,22 +350,21 @@ class LiveRunner:
         held = [one for one in (() if session is None else session.tasks.values()) if one.name == task and one.rows]
         return self._rows(self._current, session, held[0]) if held else None
 
-    def figure(self, task: str, block: str, name: str) -> tuple[tuple, Figure] | None:
+    def figure(self, task: str, block: str, name: str) -> tuple[FigureKey, Figure] | None:
         """The figure `name` that block `block` of task `task` of the current session last drew,
-        with its key, `(session, animal, task, block, name, rows taken when drawn)`; None when it
-        holds none by those names. Read on the HTTP threads, it reads each piece the analysis thread
-        replaces whole, once."""
+        with its key; None when it holds none by those names. Read on the HTTP threads, it reads each
+        piece the analysis thread replaces whole, once: the animal is found by the subject the key names."""
         session_id = self._current
         session = None if session_id is None else self._sessions.get(session_id)
         if session is None:
             return None
-        animal = session.animal
-        for held in list(session.animals.get(animal, {}).values()):
+        subject = session.subject
+        for held in list(session.animals.get(animal_id(subject), {}).values()):
             if held.name == task:
                 seen, figures = held.drawn
                 for figure in figures.get(block, ()):
                     if figure.name == name:
-                        return (session_id, animal, task, block, name, seen), figure
+                        return FigureKey(session_id, subject, task, block, name, seen), figure
         return None
 
     def snapshot(self) -> tuple[SessionInfo | None, list[TaskView]]:

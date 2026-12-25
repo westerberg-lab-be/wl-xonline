@@ -599,7 +599,7 @@ def test_a_figure_is_held_for_the_current_session_alone(tmp_path, xgameover_sess
     lines = _lines(xgameover_sessions[POPOUT])
     _feed(runner, tracker, lines, task="popout_search")
     key, figure = runner.figure("popout_search", "outcome_grid", "grid")
-    assert key == (SESSION, "reference", "popout_search", "outcome_grid", "grid", 3)
+    assert key == (SESSION, "REFERENCE", "popout_search", "outcome_grid", "grid", 3)
     assert figure.name == "grid" and figure.figure is not None
     assert runner.figure("popout_search", "outcome_grid", "nothing") is None
     assert runner.figure("popout_search", "behavior_summary", "grid") is None

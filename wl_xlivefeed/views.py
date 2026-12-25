@@ -27,7 +27,7 @@ import json
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 from wl_xgameover.report import BlockEntry, BlockNumbers, plain_json
@@ -110,6 +110,19 @@ class FigureRef(_Model):
     title: str
     alt: str
     href: str
+
+
+class FigureKey(NamedTuple):
+    """Which drawing a figure is, so whose: the session and the animal as the views' `session.id` and
+    `session.subject` name them, the task, the block, the figure, and how many of the task's rows the
+    block had when it drew it. A figure's answer names its owner from this alone (`httpd.py`)."""
+
+    session: str
+    subject: str | None
+    task: str
+    block: str
+    name: str
+    taken: int
 
 
 class PaneHint(_Model):

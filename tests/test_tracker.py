@@ -339,6 +339,8 @@ UNREADABLE = {
     "one part": ([_envelope()], "a message of 1 part, where a line is 2 (its envelope, the line)"),
     "three parts": ([_envelope(), b"{}", b"{}"],
                     "a message of 3 parts, where a line is 2 (its envelope, the line)"),
+    "half a character in the envelope": ([_envelope(session="x").replace(b'"x"', b'"\\uD800"'), b"{}"],
+                                         "an envelope holding half a character"),
     "bad JSON envelope": ([b'{"schema": 1,', b"{}"], "an envelope that is not JSON"),
     "an envelope not UTF-8": ([b'{"schema": 1, "x": "\xff"}', b"{}"],
                               "an envelope that is not JSON"),
@@ -365,6 +367,7 @@ UNREADABLE = {
 #: Each line the envelope carries well but that cannot be read, and its reason.
 UNREADABLE_LINES = {
     "part 1 not UTF-8": (b'{"trial_number": 1, "x": "\xff"}', "a line that is not UTF-8"),
+    "half a character in part 1": (b'{"trial_number": 1, "subject": "x\\ud83d"}', "a line holding half a character"),
     "part 1 not JSON": (b'{"trial_number": 1', "a line that is not JSON"),
     "part 1 not an object": (b"[1, 2]", "a line that is not a JSON object"),
     "no trial number": (b'{"outcome": "correct"}', "a line with no trial_number"),
@@ -600,3 +603,10 @@ def test_a_long_list_of_trials_is_cut_and_says_so():
 def test_a_refused_declarations_many_problems_are_cut_and_say_so():
     said = labels.declaration_refused("a.toml", [f"problem {n} " + "x" * 5000 for n in range(300)])
     assert said.count == 300 and len(said.text) < 7000 and said.text.endswith("; and 280 more")
+
+
+def test_a_whole_character_written_as_two_halves_is_read():
+    read = parse([_envelope(session="x").replace(b'"x"', b'"\\ud83d\\ude00"'),
+                  b'{"trial_number": 1, "subject": "\\ud83d\\ude00"}'], 1.0)
+    assert read.envelope.session == "\U0001f600"
+    assert Tracker().see(read).line["subject"] == "\U0001f600"
