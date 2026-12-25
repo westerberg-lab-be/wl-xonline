@@ -88,11 +88,17 @@ class _Lines:
         for line in stream:
             self.lines.append(line)
 
-    def wait_for(self, prefix: str, deadline: float) -> str:
+    def wait_for(self, prefix: str, deadline: float, process: subprocess.Popen) -> str:
+        """The first line starting `prefix`; a failure at the deadline, or once `process` has ended without it."""
         while time.monotonic() < deadline:
+            ended = process.poll() is not None
+            if ended:
+                self._thread.join(timeout=10)
             for line in self.lines:
                 if line.startswith(prefix):
                     return line
+            if ended:
+                break
             time.sleep(0.05)
         raise AssertionError(f"no line starting {prefix!r} in {self.lines}")
 
@@ -141,7 +147,7 @@ def test_wlxlf_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     out, err = _Lines(live.stdout), _Lines(live.stderr)
     try:
-        started = out.wait_for("wlxlf run: serving", time.monotonic() + 30)
+        started = out.wait_for("wlxlf run: serving", time.monotonic() + 30, live)
         url = started.split(" at http://", 1)[1].split(" ", 1)[0]
         host, port = url.rsplit(":", 1)
         base = (host, int(port))
@@ -156,7 +162,7 @@ def test_wlxlf_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon
                 "--out-of-cage-at", time.strftime("%H:%M"), "--seed", "5",
                 "--trial-stream", endpoint, "--trial-stream-key", str(keys / "rig.key")]
         assert "--link" not in argv
-        rig = subprocess.run(argv, cwd=xcon_root, capture_output=True, text=True, check=False, timeout=300,
+        rig = subprocess.run(argv, cwd=xcon_root, capture_output=True, text=True, check=False, timeout=120,
                              env=dict(os.environ, PYTHONPATH=str(xcon_root), WLX_HOST_CLOCK="unread"))
         assert rig.returncode == 0, rig.stdout[-3000:] + rig.stderr[-3000:]
         assert f"trial stream: closed; {TRIALS} lines sent, 0 dropped, 0 failed; admitted live-pc" in rig.stdout
@@ -220,7 +226,7 @@ def test_wlxlf_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon
     assert status == 200 and kind == "image/png" and png.startswith(b"\x89PNG\r\n\x1a\n")
     # A figure's first rendering is its bytes (a second, after its layout ran once, may differ by a
     # pixel), so the bytes are compared on one rebuilt figure and the polish read on another.
-    first = late[0]["trials"][-1] + 1 if late else 1
+    first = unseen + 1
     rebuilt = _rebuilt(xtasks, lines, first)
     (view,) = rebuilt.snapshot()[1]
     assert view.trials_seen == task["trials_seen"]

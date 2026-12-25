@@ -8,6 +8,7 @@ These run in-process and never reach a stream: the end-to-end run, with the rig'
 
 from __future__ import annotations
 
+import argparse
 import json
 import socket
 import subprocess
@@ -33,6 +34,16 @@ def _reader_key(path: Path) -> Path:
     path.write_text(f'metadata\ncurve\n    public-key = "{public.decode()}"\n    secret-key = "{secret.decode()}"\n'
                     f'stream\n    rig-public-key = "{rig.decode()}"\n', encoding="ascii")
     return path
+
+
+@pytest.fixture(autouse=True)
+def nothing_runs(monkeypatch):
+    """No test here means `wlxlf run` to go on running: one that a broken check lets that far fails
+    at once, where it would serve for ever (`test_end_to_end.py` runs it for real)."""
+    def start(self) -> None:
+        pytest.fail("wlxlf run went on to read the stream")
+
+    monkeypatch.setattr(cli.stream.Subscriber, "start", start)
 
 
 @pytest.fixture
@@ -105,7 +116,8 @@ def test_an_address_that_cannot_be_bound_exits_1_naming_it(setup, capsys):
     assert said.startswith(f"wlxlf run: refused: --http 127.0.0.1:{port} cannot be bound")
 
 
-def test_a_usage_error_exits_2(setup, capsys):
+def test_a_usage_error_exits_2(setup, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_run", lambda args: pytest.fail(f"wlxlf run took {args}"))
     for changes in ({"http": "nowhere"}, {"http": "127.0.0.1:70000"}, {"queue": "0"}, {"rcvhwm": "-1"},
                     {"every_trials": "0"}, {"sessions": "0"}, {"quiet_after": "0"}, {"quiet_after": "inf"},
                     {"refresh": "0"}, {"refresh": "-1"}, {"refresh": "nan"},
@@ -117,6 +129,22 @@ def test_a_usage_error_exits_2(setup, capsys):
         main([])
     assert stopped.value.code == 2
     capsys.readouterr()
+
+
+def test_what_a_number_and_an_address_may_be():
+    """Each argument's own check, asked directly: what it takes, as what, and what it refuses."""
+    for check, taken, refused in (
+            (cli._seconds, {"0.001": 0.001, "5": 5.0, "1e3": 1000.0}, ("0", "-1", "nan", "inf", "-inf", "x", "")),
+            (cli._whole(0), {"0": 0, "7": 7}, ("-1", "1.5", "x", "")),
+            (cli._whole(1), {"1": 1, "10000": 10000}, ("0", "-1", "nan")),
+            (cli._address, {"127.0.0.1:0": ("127.0.0.1", 0), "[::1]:65535": ("::1", 65535)},
+             ("nowhere", ":80", "host:", "host:x", "host:65536", "host:-1"))):
+        for text, value in taken.items():
+            got = check(text)
+            assert got == value and type(got) is type(value), text
+        for text in refused:
+            with pytest.raises(argparse.ArgumentTypeError):
+                check(text)
 
 
 def test_every_default_is_labeled_in_help(capsys):
