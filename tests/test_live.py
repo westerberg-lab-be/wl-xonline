@@ -780,6 +780,19 @@ def test_another_animal_in_a_session_gets_its_own_counts(tmp_path, xgameover_ses
     assert said.text == ("the animal changed 2 times, at trials 4, 6: only the trials of the animal named are counted")
 
 
+def test_an_animal_leaving_has_its_blocks_run_on_every_trial_it_did(tmp_path, xgameover_sessions):
+    """No refresh was due, and none is made for an animal gone: so its blocks run as it leaves, and
+    when it is back at the screen the view shows them on all its trials before."""
+    lines = _lines(xgameover_sessions[POPOUT])
+    tracker = Tracker()
+    runner = LiveRunner(_declared(tmp_path), every_trials=100, tracker=tracker)
+    came = [{**lines[0], "subject": animal} for animal in ("a", "a", "b", "a")]
+    _feed(runner, tracker, _renumbered(came), task="popout_search", end=False)
+    _, (view,) = runner.snapshot()
+    assert view.trials_seen == 3
+    assert _block(view, "behavior_summary").numbers.metrics["n_trials"] == 2
+
+
 def test_a_line_naming_no_animal_is_no_one_animals_trial(tmp_path, xgameover_sessions):
     """In a session whose lines name an animal, a line that names none could be anyone's: it is
     counted unreadable, and in no animal's numbers, which are then the least they can be."""

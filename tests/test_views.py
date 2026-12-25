@@ -116,7 +116,12 @@ def test_the_sample_views_validate():
     assert grid.entry.status == "ran" and grid.pane == views.PANE_HINTS["outcome_grid"]
     assert sum(row["n"] for row in grid.numbers.tables["cells"]) == task.trials_seen
     assert [label.kind for label in grid.inputs] == ["rig_scored"]
+    assert not task.partial and not grid.partial
+    times = {trial.outcome: trial.rig_rt_s for trial in task.recent}
+    assert len(task.recent) == views.RECENT_TRIALS < task.trials_seen == 60
+    assert times["correct"] > 0 and times["no_fixation"] is None
     late = read["popout-late-join"]
+    assert all(one.partial for one in (*late.tasks, *late.tasks[0].blocks))
     assert {"late_join", "dropped"} <= {label.kind for label in late.labels}
     demo = read["popout-demo"]
     assert demo.session.demo and demo.session.subject == "REFERENCE" and demo.session.id.startswith("demo-")
