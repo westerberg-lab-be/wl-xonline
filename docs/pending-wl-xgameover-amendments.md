@@ -1,5 +1,8 @@
 # Asks of wl-xeval
 
+Dated records: wl-xonline below is wl-xlivefeed since 2026-12-25, wl-xeval is wl-xgameover, and wl-preproc is
+wl-xsavefile.
+
 wl-xonline's asks of wl-xeval, written here in the requesting repository for wl-xeval to accept, amend or refuse,
 following the lab's `pending-wl-*-amendments.md` convention. They come from wl-xonline's design
 ([`superpowers/specs/2026-12-06-wl-xonline-design.md`](superpowers/specs/2026-12-06-wl-xonline-design.md), approved by

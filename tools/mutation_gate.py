@@ -71,16 +71,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-# [wl-xonline] Provenance: copied from wl-xcon's `tools/mutation_gate.py` at its `main` commit
-# [wl-xonline] 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xonline's T0). Changed:
-# [wl-xonline] `PACKAGE` is `wl_xonline`; `RETURNS` names wl_xonline's own modules (from Task 4)
-# [wl-xonline] and `EXEMPT` only `__init__`, since `undeclared()` refuses an unlisted module.
-# [wl-xonline] Nothing else differs: `tests/test_skeleton.py` diffs this file against that commit's,
-# [wl-xonline] with these lines set aside. The comments' history (XC- items, CI runs, dates) and the
-# [wl-xonline] `WLX_` variable names are wl-xcon's, kept so the copy stays exact; a fix made there
-# [wl-xonline] is not made here unless it is copied.
+# [wl-xlivefeed] Provenance: copied from wl-xcon's `tools/mutation_gate.py` at its `main` commit
+# [wl-xlivefeed] 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xlivefeed's T0). Changed:
+# [wl-xlivefeed] `PACKAGE` is `wl_xlivefeed`; `RETURNS` names wl_xlivefeed's own modules (from Task 4)
+# [wl-xlivefeed] and `EXEMPT` only `__init__`, since `undeclared()` refuses an unlisted module.
+# [wl-xlivefeed] Nothing else differs: `tests/test_skeleton.py` diffs this file against that commit's,
+# [wl-xlivefeed] with these lines set aside. The comments' history (XC- items, CI runs, dates) and the
+# [wl-xlivefeed] `WLX_` variable names are wl-xcon's, kept so the copy stays exact; a fix made there
+# [wl-xlivefeed] is not made here unless it is copied.
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = "wl_xonline"
+PACKAGE = "wl_xlivefeed"
 
 #: Module -> what a neutered body returns, which decides how sharp the answer is.
 #: `[]` for modules whose functions return lists that callers concatenate: it fails

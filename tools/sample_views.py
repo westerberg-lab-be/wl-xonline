@@ -2,7 +2,7 @@
 """Write the sample views (`docs/fixtures/views/`) and `/health` answers (`docs/fixtures/health/`)
 that wl.works' and the console's contract tests read (the plan's Task 6).
 
-Each sample is what `wlxo run` serves, built by this package's own code (`Tracker`, `LiveRunner`,
+Each sample is what `wlxlf run` serves, built by this package's own code (`Tracker`, `LiveRunner`,
 `views.dump`, `httpd.health`) from a simulated session of the pop-out search: wl-xtasks
 `tasks/popout_search.py`, its plain run of 60 trials, seed 5, run by `wlx run` from a wl-xcon
 checkout on its simulators (`tools/measure_live.py`'s `simulate`), with the pop-out's test
@@ -37,11 +37,11 @@ for _path in (ROOT, ROOT / "tools"):
 import wl_xgameover  # noqa: E402
 from measure_live import DECLARATION, simulate  # noqa: E402
 
-from wl_xonline import __version__, httpd, views  # noqa: E402
-from wl_xonline.live import LiveRunner  # noqa: E402
-from wl_xonline.stream import Envelope, Frame  # noqa: E402
-from wl_xonline.tracker import Tracker  # noqa: E402
-from wl_xonline.views import RunnerInfo, StreamState, Views  # noqa: E402
+from wl_xlivefeed import __version__, httpd, views  # noqa: E402
+from wl_xlivefeed.live import LiveRunner  # noqa: E402
+from wl_xlivefeed.stream import Envelope, Frame  # noqa: E402
+from wl_xlivefeed.tracker import Tracker  # noqa: E402
+from wl_xlivefeed.views import RunnerInfo, StreamState, Views  # noqa: E402
 
 TRIALS = 60
 PUBLISHER = "5e1f0c2a9b7d4e63"
@@ -62,7 +62,7 @@ def _built(lines: list[bytes], xtasks: Path, *, session: str, demo: bool = False
         runner.add(accepted)
     runner.finish()
     info, tasks = runner.snapshot()
-    return Views(runner=RunnerInfo(wl_xonline_version=__version__, wl_xgameover_version=wl_xgameover.__version__),
+    return Views(runner=RunnerInfo(wl_xlivefeed_version=__version__, wl_xgameover_version=wl_xgameover.__version__),
                  stream=StreamState(endpoint=ENDPOINT, receiving=receiving, publisher=PUBLISHER, stream_schema=1,
                                     lines=tracker.lines, last_line_age_s=age),
                  session=info, labels=list(tracker.labels(session)), tasks=tasks)

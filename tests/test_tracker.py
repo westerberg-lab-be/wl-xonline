@@ -1,5 +1,5 @@
-"""The tracker (`wl_xonline/tracker.py`), what `parse` makes of a message (`wl_xonline/stream.py`),
-and the labels both give (`wl_xonline/labels.py`): every trial the live PC did not see is named,
+"""The tracker (`wl_xlivefeed/tracker.py`), what `parse` makes of a message (`wl_xlivefeed/stream.py`),
+and the labels both give (`wl_xlivefeed/labels.py`): every trial the live PC did not see is named,
 and a line lost on the network is never confused with a trial that wrote none.
 
 The frames are built by the rig's own `trialstream.frames`, imported from the wl-xcon checkout
@@ -16,10 +16,10 @@ import json
 
 import pytest
 
-from wl_xonline import labels
-from wl_xonline.labels import LABEL_KINDS, Label
-from wl_xonline.stream import Envelope, Frame, parse
-from wl_xonline.tracker import Accepted, Tracker
+from wl_xlivefeed import labels
+from wl_xlivefeed.labels import LABEL_KINDS, Label
+from wl_xlivefeed.stream import Envelope, Frame, parse
+from wl_xlivefeed.tracker import Accepted, Tracker
 
 P1, P2, P3 = "a1b2c3d4e5f60718", "0f1e2d3c4b5a6978", "99aa88bb77cc66dd"
 S1, S2 = "2027-01-14_01", "2027-01-14_02"

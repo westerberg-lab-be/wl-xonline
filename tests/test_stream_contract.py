@@ -1,7 +1,7 @@
 """This package against the rig's own trial stream (wl-xcon's `wl_xcon/trialstream.py`): its key
 files, its publisher, and a simulated session streamed as the rig streams one.
 
-**Reading the reader's key, not importing it.** wl-xonline reads a reader's key file itself
+**Reading the reader's key, not importing it.** wl-xlivefeed reads a reader's key file itself
 (`stream.read_reader_key`, `stream.keyed`) rather than importing wl-xcon's: wl-xcon is a checkout
 the tests read, never a dependency of the live PC (the plan's Global Constraints list pyzmq alone,
 and wl-xgameover from T5). So these tests pin the two readers against each other: every file wl-xcon
@@ -24,11 +24,11 @@ import pytest
 
 zmq = pytest.importorskip("zmq")
 
-from wl_xonline import stream  # noqa: E402
-from wl_xonline.labels import Label  # noqa: E402
-from wl_xonline.lines import is_dot, rig_rt_s  # noqa: E402
-from wl_xonline.stream import Frame, Subscriber  # noqa: E402
-from wl_xonline.tracker import Accepted, Tracker  # noqa: E402
+from wl_xlivefeed import stream  # noqa: E402
+from wl_xlivefeed.labels import Label  # noqa: E402
+from wl_xlivefeed.lines import is_dot, rig_rt_s  # noqa: E402
+from wl_xlivefeed.stream import Frame, Subscriber  # noqa: E402
+from wl_xlivefeed.tracker import Accepted, Tracker  # noqa: E402
 
 LOOPBACK = "tcp://127.0.0.1:0"
 TRIALS = 60

@@ -1,4 +1,4 @@
-"""The views as published (`wl_xonline/views.py`): strict JSON, the schema `docs/schemas/views.json`
+"""The views as published (`wl_xlivefeed/views.py`): strict JSON, the schema `docs/schemas/views.json`
 exported from the models, its byte bounds, the pane's hints, and the sample views in
 `docs/fixtures/views/` that wl.works' and the console's contract tests read (with the `/health`
 samples beside them in `docs/fixtures/health/`).
@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 from wl_xgameover.report import BlockEntry, BlockNumbers
 
-from wl_xonline import httpd, views
-from wl_xonline.labels import rig_scored
-from wl_xonline.views import (FigureRef, LiveBlock, PaneHint, RunnerInfo, SessionInfo, StreamState, TaskView,
+from wl_xlivefeed import httpd, views
+from wl_xlivefeed.labels import rig_scored
+from wl_xlivefeed.views import (FigureRef, LiveBlock, PaneHint, RunnerInfo, SessionInfo, StreamState, TaskView,
                               Views)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +40,7 @@ def _views(*, age: float | None = 1.5, tables=None, metrics=None) -> Views:
                       inputs=[rig_scored()],
                       figures=[FigureRef(name="grid", title="Outcomes", alt="A grid.",
                                          href="/views/popout_search/outcome_grid/grid.png")])
-    return Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xgameover_version="0.0.1"),
+    return Views(runner=RunnerInfo(wl_xlivefeed_version="0.0.1", wl_xgameover_version="0.0.1"),
                  stream=StreamState(endpoint="tcp://rig:5600", receiving=True, lines=3, last_line_age_s=age),
                  session=SessionInfo(id="2027-01-14_01", subject="REFERENCE", demo=False),
                  labels=[rig_scored()], tasks=[TaskView(task="popout_search", trials_seen=3, partial=False, blocks=[block])])
@@ -72,12 +72,12 @@ def test_what_is_not_plain_json_is_refused():
 
 
 def test_the_exported_schema_matches_the_models(tmp_path):
-    """`docs/schemas/views.json` is what the models export, byte for byte (CI runs `wlxo schemas
+    """`docs/schemas/views.json` is what the models export, byte for byte (CI runs `wlxlf schemas
     export docs/schemas` and diffs it too), and it states both byte bounds."""
     written = views.export_schema(tmp_path / "out")
     assert written == tmp_path / "out" / "views.json"
     assert written.read_bytes() == (SCHEMAS / "views.json").read_bytes(), (
-        "docs/schemas/views.json is stale: run `wlxo schemas export docs/schemas`")
+        "docs/schemas/views.json is stale: run `wlxlf schemas export docs/schemas`")
     schema = json.loads(written.read_text(encoding="utf-8"))
     assert schema["x-max-bytes"] == views.VIEWS_MAX_BYTES > 0
     assert schema["$defs"]["FigureRef"]["x-max-bytes"] == views.FIGURE_MAX_BYTES > 0

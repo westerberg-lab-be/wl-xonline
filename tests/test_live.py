@@ -1,4 +1,4 @@
-"""Each task's live blocks (`wl_xonline/live.py`): wl-xgameover's own blocks, from the task's
+"""Each task's live blocks (`wl_xlivefeed/live.py`): wl-xgameover's own blocks, from the task's
 declaration, on the trials seen so far, **giving the offline numbers on the same rows**.
 
 The lines are the session records wl-xgameover's tests copied from wl-xcon (`xgameover_sessions`), framed
@@ -25,11 +25,11 @@ from wl_xgameover.blocks import BLOCKS, BlockResult, Metric
 from wl_xgameover.past import Past
 from wl_xgameover.preproc import read_rig_session
 
-from wl_xonline import live
-from wl_xonline.live import RECENT_TRIALS, LiveRunner
-from wl_xonline.stream import Envelope, Frame
-from wl_xonline.tracker import Tracker
-from wl_xonline.views import FigureRef, RecentTrial
+from wl_xlivefeed import live
+from wl_xlivefeed.live import RECENT_TRIALS, LiveRunner
+from wl_xlivefeed.stream import Envelope, Frame
+from wl_xlivefeed.tracker import Tracker
+from wl_xlivefeed.views import FigureRef, RecentTrial
 
 ROOT = Path(__file__).resolve().parents[1]
 DECLARATIONS = Path(__file__).resolve().parent / "fixtures" / "declarations"
@@ -908,7 +908,7 @@ def test_no_math_here():
     """No module of the package computes a statistic: no `sum`, `statistics`, numpy, mean or
     median, and no division, but for the path joins allowed by function name. `math` gives only
     `isfinite` and `nan`."""
-    found = [problem for path in sorted((ROOT / "wl_xonline").glob("*.py")) for problem in _math_in(path)]
+    found = [problem for path in sorted((ROOT / "wl_xlivefeed").glob("*.py")) for problem in _math_in(path)]
     assert found == []
 
 

@@ -49,8 +49,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TextIO
 from urllib.parse import urlsplit
 
-from wl_xonline import views as _views
-from wl_xonline.views import Views
+from wl_xlivefeed import views as _views
+from wl_xlivefeed.views import Views
 
 __all__ = ["PNG_SIGNATURE", "REQUEST_TIMEOUT_S", "Render", "Server", "health", "serve"]
 
@@ -135,7 +135,7 @@ class _Figures:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server_version = "wlxo"
+    server_version = "wlxlf"
     sys_version = ""
     timeout = REQUEST_TIMEOUT_S
     #: The path as logged: a route's, once the request is known to name one; otherwise "-".
@@ -218,7 +218,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, png, "image/png", head=head)
 
     def _refuse(self, why: str, head: bool) -> None:
-        self.server.log.write(f"wlxo http: refused: {why}\n")
+        self.server.log.write(f"wlxlf http: refused: {why}\n")
         self._send(500, _body({"error": why}), _JSON, head=head)
 
     def _send(self, code: int, body: bytes, kind: str, *, head: bool, extra: dict | None = None) -> None:
@@ -251,7 +251,7 @@ class _Handler(BaseHTTPRequestHandler):
         token, wherever a client put it."""
         method = getattr(self, "command", None)
         method = method if method in _METHODS else "-"
-        self.server.log.write(f"wlxo http: {self.client_address[0]} {method} {self._route} {code}\n")
+        self.server.log.write(f"wlxlf http: {self.client_address[0]} {method} {self._route} {code}\n")
 
     def log_error(self, format: str, *args) -> None:  # noqa: A002 - the stdlib's name
         """Nothing of the stdlib's own message, which may quote a request line verbatim; the
@@ -277,7 +277,7 @@ class Server:
         self._httpd = httpd
         self.host, self.port = httpd.server_address[:2]
         self.url = f"http://{self.host}:{self.port}"
-        self._thread = threading.Thread(target=httpd.serve_forever, name="wlxo-http", daemon=True)
+        self._thread = threading.Thread(target=httpd.serve_forever, name="wlxlf-http", daemon=True)
         self._thread.start()
 
     def close(self) -> None:

@@ -1,13 +1,14 @@
-# wl-xonline, created 2026-12-06 on the PI's "Approve and create the repo". Each
-# task's live analyses during a session, on its own PC on the rig network:
-# beside wl-xgameover (the same analyses, offline, after wl-xsavefile) and wl-xreplay
-# (renditions for showing to others).
+# wl-xlivefeed (wl-xonline until 2026-12-25), created 2026-12-06 on the PI's "Approve and create the repo". Each
+# task's live analyses during a session, on its own PC on the rig network: beside wl-xgameover (the same analyses,
+# offline, after wl-xsavefile) and wl-xreplay (renditions for showing to others).
 schema: 1
-slug: wl-xonline
+slug: wl-xlivefeed
 class: application
-lifecycle: scaffolded
+# `active` since its first build (2026-12-25). A package's stage is what wl-orchestrator's registry says, so
+# the registry must follow, with the new slug and remote (XO-010).
+lifecycle: active
 visibility: public
-remote: https://github.com/westerberg-lab-be/wl-xonline.git
+remote: https://github.com/westerberg-lab-be/wl-xlivefeed.git
 
 summary: >-
   Each wl-xtasks task's live analyses during a session. On its own PC on the
@@ -20,7 +21,9 @@ summary: >-
 
 status:
   phase: >-
-    Scaffolded: the package imports and holds nothing else yet. This block is
+    Build 1 done: `wlxlf run` reads the rig's trial stream, runs each task's
+    live behavior blocks and serves the views; `wlxlf check` is the
+    integration gate's check 10. The live PC is not bought. This block is
     kept short on purpose; where the build is lives in docs/CHECKPOINT.md.
   next: >-
     See docs/CHECKPOINT.md and docs/backlog.md; this file does not track them.
@@ -62,8 +65,8 @@ requires:
     for: its trial stream; its simulated sessions in tests
     why: >-
       The rig publishes each trial's record line on its trial stream, and its
-      simulated sessions are what every live block is tested on. Unpinned
-      while the stream is built (the plan's T2, T3); CI reads wl-xcon's main.
+      simulated sessions are what every live block is tested on. Unpinned:
+      CI reads wl-xcon's main, so a change there shows here first.
   - name: wl-xtasks
     for: each task's analysis declaration
     why: >-

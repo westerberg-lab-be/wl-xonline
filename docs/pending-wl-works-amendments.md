@@ -1,5 +1,27 @@
 # Asks of wl.works
 
+Dated records: wl-xonline below is wl-xlivefeed since 2026-12-25 (its command `wlxo` now `wlxlf`), wl-xeval is
+wl-xgameover, and wl-preproc is wl-xsavefile.
+
+## Told, not asked: what `GET /views` holds since 2026-12-25
+
+Nobody read the views yet, so the schema's number stays 1. `docs/schemas/views.json` says each field; the samples in
+`docs/fixtures/` are written again.
+
+- **`runner`**: `wl_xlivefeed_version` and `wl_xgameover_version` (were `wl_xonline_version`, `wl_xeval_version`).
+  A block's numbers say `"schema": "wl-xgameover/block_numbers/1"`; its counts are whole numbers; a name in its
+  `lower_bounds` is shown as "at least".
+- **`partial`**, on each task and each block: true when a trial of the session may not have been seen. Every count and
+  total there is then shown as "at least", and every share is over the trials seen. The labels say why.
+- **`trials_seen`** counts the task's own trials of this animal. `calibration_trials` (the eye calibration's dots shown
+  again partway) and `uncounted_trials` (ended because another animal came to the screen) are apart from it.
+- **`recent`**: the task's last 50 trials, oldest first, each `trial_number`, `condition`, `outcome` (null where the
+  rig gave none) and `rig_rt_s`. **`rig_rt_s` is the rig's own estimate of the reaction time, in seconds**: call it
+  that, never the reaction time; null, never 0, where a trial has none; compare it within one task only.
+- **`session.subject` is the animal last named.** A session whose lines name another shows that one's trials alone,
+  with a label of a new kind, `another_animal`; a page tied to one animal must read it again with each answer.
+- A block may be `skipped` with "the live PC holds none of the animal's earlier sessions" (`history`).
+
 wl-xonline's asks of wl.works, written here in the requesting repository for wl.works to accept, amend or refuse,
 following the lab's `pending-wl-*-amendments.md` convention. They come from wl-xonline's design
 ([`superpowers/specs/2026-12-06-wl-xonline-design.md`](superpowers/specs/2026-12-06-wl-xonline-design.md), approved by

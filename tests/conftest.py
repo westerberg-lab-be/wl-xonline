@@ -1,6 +1,6 @@
 """Find the four neighboring checkouts the tests read, and put wl-xcon and wl-xsavefile on the path.
 
-wl-xonline reads the trial stream wl-xcon's rig publishes, and runs its tests on wl-xcon's own
+wl-xlivefeed reads the trial stream wl-xcon's rig publishes, and runs its tests on wl-xcon's own
 simulated sessions; it reads each task's analysis declaration from wl-xtasks; wl-xgameover's
 readers, which the tests hold the live rows to, import wl-xsavefile's; and those tests read the
 session records wl-xgameover's own tests copied, from its checkout. None of the four is installed by
@@ -10,7 +10,7 @@ session records wl-xgameover's own tests copied, from its checkout. None of the 
 2. inside it (`./wl-xcon`), where CI checks it out -- `actions/checkout` resolves its `path`
    against `$GITHUB_WORKSPACE` and refuses anything that escapes it, so `path: ../wl-xcon` fails
    the step (wl-xcon's `tests/conftest.py` records how that was found);
-3. or at the path named by `WLXO_XCON`, `WLXO_XTASKS`, `WLXO_XSAVEFILE` or `WLXO_XGAMEOVER`, which wins
+3. or at the path named by `WLXLF_XCON`, `WLXLF_XTASKS`, `WLXLF_XSAVEFILE` or `WLXLF_XGAMEOVER`, which wins
    when set.
 
 wl-xcon and wl-xsavefile go on `sys.path`, as wl-xgameover's tests put wl-xsavefile there: their modules
@@ -18,8 +18,8 @@ are imported from the checkout, and `pip install -e` of either would pull its wh
 **wl-xgameover is not put on the path**: it is this package's dependency, installed from the commit
 `pyproject.toml` pins, and its checkout, at that commit, is read for its session fixtures alone.
 
-**A missing checkout skips the tests that need it, locally. Under `WLXO_REQUIRE_XCON=1`,
-`WLXO_REQUIRE_XTASKS=1`, `WLXO_REQUIRE_XSAVEFILE=1` or `WLXO_REQUIRE_XGAMEOVER=1` it fails them
+**A missing checkout skips the tests that need it, locally. Under `WLXLF_REQUIRE_XCON=1`,
+`WLXLF_REQUIRE_XTASKS=1`, `WLXLF_REQUIRE_XSAVEFILE=1` or `WLXLF_REQUIRE_XGAMEOVER=1` it fails them
 instead**, as CI sets all four: a contract test that is allowed to not run is not a contract test.
 """
 
@@ -36,10 +36,10 @@ ROOT = Path(__file__).resolve().parents[1]
 #: Each neighbor: (the variable naming its path, the variable that makes its absence a failure,
 #: a file whose presence says this is the right checkout).
 _NEIGHBORS = {
-    "wl-xcon": ("WLXO_XCON", "WLXO_REQUIRE_XCON", Path("wl_xcon") / "__init__.py"),
-    "wl-xtasks": ("WLXO_XTASKS", "WLXO_REQUIRE_XTASKS", Path("tasks")),
-    "wl-xsavefile": ("WLXO_XSAVEFILE", "WLXO_REQUIRE_XSAVEFILE", Path("wl_xsavefile") / "__init__.py"),
-    "wl-xgameover": ("WLXO_XGAMEOVER", "WLXO_REQUIRE_XGAMEOVER", Path("tests") / "fixtures" / "sessions" / "PROVENANCE.md"),
+    "wl-xcon": ("WLXLF_XCON", "WLXLF_REQUIRE_XCON", Path("wl_xcon") / "__init__.py"),
+    "wl-xtasks": ("WLXLF_XTASKS", "WLXLF_REQUIRE_XTASKS", Path("tasks")),
+    "wl-xsavefile": ("WLXLF_XSAVEFILE", "WLXLF_REQUIRE_XSAVEFILE", Path("wl_xsavefile") / "__init__.py"),
+    "wl-xgameover": ("WLXLF_XGAMEOVER", "WLXLF_REQUIRE_XGAMEOVER", Path("tests") / "fixtures" / "sessions" / "PROVENANCE.md"),
 }
 
 #: The neighbors whose modules the tests import from the checkout.
@@ -64,7 +64,7 @@ for _name in _ON_THE_PATH:
 
 
 def _required(name: str) -> Path:
-    """The checkout, or a skip -- a failure instead when its `WLXO_REQUIRE_*` variable is `1`."""
+    """The checkout, or a skip -- a failure instead when its `WLXLF_REQUIRE_*` variable is `1`."""
     variable, require, marker = _NEIGHBORS[name]
     found = find_checkout(name)
     if found is not None:

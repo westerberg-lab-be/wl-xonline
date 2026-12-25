@@ -3,7 +3,7 @@ would run them (the plan's Task 7; the gate's design, wl-xcon `base-analyses`,
 `docs/superpowers/specs/2026-12-06-integration-gate-design.md`, check 10).
 
 The PI, 2026-12-06: "having an xpreproc, xeval, and xonline is a gate. the data must be
-interpretable at these stages before a new xtask is deployed". This is the xonline stage. It
+interpretable at these stages before a new xtask is deployed". This is the xlivefeed stage. It
 passes a task only when all of these hold, and says the first that does not, in one line:
 
 1. **The declaration.** `tasks/<task>/analysis.toml` in wl-xtasks loads (wl-xgameover's own
@@ -51,9 +51,9 @@ from wl_xgameover.past import Past
 from wl_xgameover.session import task_name
 from wl_xgameover.table import plain
 
-from wl_xonline import lines, stream
-from wl_xonline.live import LIVE, LiveRunner, not_live
-from wl_xonline.tracker import Tracker
+from wl_xlivefeed import lines, stream
+from wl_xlivefeed.live import LIVE, LiveRunner, not_live
+from wl_xlivefeed.tracker import Tracker
 
 __all__ = ["CHECK", "NEURAL", "PI_RULE", "SOCKET_QUIET_S", "SOCKET_WAIT_S", "GateLine", "check_live"]
 
@@ -338,10 +338,10 @@ def _socket(task: str, folder: Path, xtasks_root: Path, trialstream, registry) -
     by this package's `Subscriber`, and run: no block may fail."""
     session = _read(folder, task)
     room = max(1000, len(session.lines) + 100)
-    with tempfile.TemporaryDirectory(prefix="wlxo-check-") as keys:
+    with tempfile.TemporaryDirectory(prefix="wlxlf-check-") as keys:
         rig_file, reader_file = Path(keys).joinpath("rig.key"), Path(keys).joinpath("check.key")
         trialstream.make_rig_key(rig_file)
-        trialstream.make_reader_key(reader_file, rig=rig_file, name="wlxo-check")
+        trialstream.make_reader_key(reader_file, rig=rig_file, name="wlxlf-check")
         reader = stream.read_reader_key(reader_file)
         with trialstream.ZmqTrialStream("tcp://127.0.0.1:0", hwm=room, key=trialstream.read_rig_key(rig_file)) as rig:
             sub = stream.Subscriber(rig.endpoint, key=reader, rcvhwm=room, queue=room)
@@ -371,7 +371,7 @@ def _socket(task: str, folder: Path, xtasks_root: Path, trialstream, registry) -
 
 
 #: The session a probe line names, never a session's.
-_PROBE = "wlxo-check-probe"
+_PROBE = "wlxlf-check-probe"
 
 
 def _connected(rig, sub) -> None:

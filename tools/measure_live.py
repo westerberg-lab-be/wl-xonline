@@ -10,7 +10,7 @@ measured shapes" (wl.works' ask (b)). This script:
    stream;
 2. frames each line as the rig frames it (the envelope's seven keys, one publisher, `seq` from 0),
    and hands it to `Tracker.see` and then `LiveRunner.add` and `LiveRunner.refresh`, as the
-   analysis thread of `wlxo run` does, with the pop-out's test declaration
+   analysis thread of `wlxlf run` does, with the pop-out's test declaration
    (`tests/fixtures/declarations/popout_live.toml`: `outcome_grid` online, `behavior_summary`
    both) and `every_trials` from `--every-trials`. **Each line's `add` and `refresh` are timed**
    together with `time.perf_counter_ns`. The runner's clock is the script's: it stands still but
@@ -18,7 +18,7 @@ measured shapes" (wl.works' ask (b)). This script:
    interval, so a refresh is due there and nowhere else; **each such refresh is timed on its
    own** (XO-009: the blocks run on a refresh, never on a line);
 3. after the last line, measures the bytes of `GET /views`'s answer (`views.dump`) and of each
-   figure's PNG (wl-xgameover's `render_png`), as `wlxo run` would serve them; the views' bytes are
+   figure's PNG (wl-xgameover's `render_png`), as `wlxlf run` would serve them; the views' bytes are
    also read after each refresh, and the largest kept.
 
 It writes `docs/measurements/<host-label>/<date>-live-runner.md`. **That file is the only place a
@@ -57,11 +57,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from wl_xonline import views as views_module  # noqa: E402
-from wl_xonline.live import REFRESH_S, LiveRunner  # noqa: E402
-from wl_xonline.stream import Envelope, Frame  # noqa: E402
-from wl_xonline.tracker import Tracker  # noqa: E402
-from wl_xonline.views import RunnerInfo, StreamState, Views  # noqa: E402
+from wl_xlivefeed import views as views_module  # noqa: E402
+from wl_xlivefeed.live import REFRESH_S, LiveRunner  # noqa: E402
+from wl_xlivefeed.stream import Envelope, Frame  # noqa: E402
+from wl_xlivefeed.tracker import Tracker  # noqa: E402
+from wl_xlivefeed.views import RunnerInfo, StreamState, Views  # noqa: E402
 
 DECLARATION = ROOT / "tests" / "fixtures" / "declarations" / "popout_live.toml"
 #: The line counts at which a refresh is made due, besides the last line.
@@ -104,7 +104,7 @@ def simulate(xcon: Path, library: Path, folder: Path, trials: int) -> Path:
 
 def _views(tracker: Tracker, runner: LiveRunner) -> Views:
     info, tasks = runner.snapshot()
-    return Views(runner=RunnerInfo(wl_xonline_version="measure", wl_xgameover_version="measure"),
+    return Views(runner=RunnerInfo(wl_xlivefeed_version="measure", wl_xgameover_version="measure"),
                  stream=StreamState(endpoint="tcp://127.0.0.1:0", receiving=True, publisher=PUBLISHER,
                                     stream_schema=1, lines=tracker.lines, last_line_age_s=0.0),
                  session=info, labels=list(tracker.labels(SESSION)), tasks=tasks)
@@ -213,7 +213,7 @@ def write(result: dict, *, label: str, trials: int, every: int, command: str, lo
 
 **Date:** {date}.
 **Command:** `{command}`.
-**Code:** `tools/measure_live.py`, `wl_xonline/live.py` and `wl_xonline/views.py` as committed with this document;
+**Code:** `tools/measure_live.py`, `wl_xlivefeed/live.py` and `wl_xlivefeed/views.py` as committed with this document;
 wl-xgameover {_xgameover()}.
 **Machine:** {platform.platform()}, {platform.machine()}, {os.cpu_count()} CPUs.
 **Python:** {platform.python_version()} ({platform.python_implementation()}); **matplotlib:** {_package("matplotlib")};
@@ -225,7 +225,7 @@ wl-xgameover {_xgameover()}.
 A simulated session of the pop-out search (wl-xtasks `tasks/popout_search.py`, its plain run of {trials} trials,
 seed 5) on wl-xcon's simulators, run by `wlx run` headless and unpaced with the stream off; its `trials.jsonl`
 ({result["lines"]} lines) framed as the rig frames them and handed, one line at a time, to `Tracker.see` and
-`LiveRunner.add` and `LiveRunner.refresh`, as `wlxo run`'s analysis thread hands them, with the pop-out's test
+`LiveRunner.add` and `LiveRunner.refresh`, as `wlxlf run`'s analysis thread hands them, with the pop-out's test
 declaration (`outcome_grid` online, `behavior_summary` both) and `every_trials` {every}.
 
 **A line** (XO-009): `add`, which appends the line's row to its task's rows, then `refresh`, not due; the two
@@ -235,7 +235,7 @@ timed together with `time.perf_counter_ns`. No block runs. The {n} lines at whic
 |---|---|---|---|---|---|---|
 {chr(10).join(_row(name, values) for name, values in windows)}
 
-**A refresh**: the runner's clock moved on by the refresh interval ({REFRESH_S:g} s, `wlxo run`'s default) at these
+**A refresh**: the runner's clock moved on by the refresh interval ({REFRESH_S:g} s, `wlxlf run`'s default) at these
 line counts alone, so `refresh` was due there, and timed on its own. Each builds the task's table from its rows
 and runs both blocks on every line seen (Call 4), drawing their figures (not rendering them). One timing each:
 
@@ -258,7 +258,7 @@ figure's PNG (wl-xgameover's `render_png`, its own size and resolution):
 
 def measure_gate(lines_path: Path, xcon: Path) -> dict:
     """One check 10 on the simulated session, timed."""
-    from wl_xonline.gate import check_live
+    from wl_xlivefeed.gate import check_live
 
     folder = lines_path.parent.parent
     with tempfile.TemporaryDirectory() as xtasks:
@@ -285,7 +285,7 @@ def write_gate(result: dict, *, label: str, trials: int, command: str, loads: tu
 
 **Date:** {date}.
 **Command:** `{command}`.
-**Code:** `tools/measure_live.py` and `wl_xonline/gate.py` as committed with this document; wl-xgameover {_xgameover()}.
+**Code:** `tools/measure_live.py` and `wl_xlivefeed/gate.py` as committed with this document; wl-xgameover {_xgameover()}.
 **Machine:** {platform.platform()}, {platform.machine()}, {os.cpu_count()} CPUs.
 **Python:** {platform.python_version()} ({platform.python_implementation()}).
 **Load:** one-minute load average {loads[0]:.1f} before and {loads[1]:.1f} after (`os.getloadavg`), not controlled.

@@ -30,7 +30,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from wl_xgameover.report import BlockEntry, BlockNumbers, plain_json
 
-from wl_xonline.labels import Label
+from wl_xlivefeed.labels import Label
 
 #: The views' own version: it rises when a model below changes shape.
 VIEWS_SCHEMA = 1
@@ -41,7 +41,8 @@ SCHEMA_FILE = "views.json"
 #: The byte bounds: engineering defaults, each a large shape `tools/measure_live.py` measured with
 #: headroom (`docs/measurements/<host>/<date>-live-runner.md` holds the shapes):
 #: - `GET /views`: 14,209 bytes at most over a 5000-trial pop-out session (one task, both blocks), so
-#:   128 KiB is about 9 times that: room for a session of several tasks, each about that size.
+#:   128 KiB is about 9 times that: room for a session of several tasks, each about that size. Measured before a task's view
+#:   held its last trials (`recent`, 2026-12-25), which add to each task's size.
 #: - a figure's PNG: 65,731 bytes at most (`behavior_summary`'s `over_session`, at 5000 trials), so
 #:   512 KiB is about 8 times that.
 #: Measured on a development Mac (`docs/measurements/dev-machine/2026-12-06-live-runner.md`); sizes
@@ -69,7 +70,7 @@ class RunnerInfo(_Model):
     """What ran the live blocks: this package's and wl-xgameover's versions, and the wl-xtasks commit
     whose declarations were read (None where it is not known)."""
 
-    wl_xonline_version: str
+    wl_xlivefeed_version: str
     wl_xgameover_version: str
     xtasks_commit: str | None = None
 

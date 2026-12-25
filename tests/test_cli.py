@@ -1,5 +1,5 @@
-"""`wlxo` (`wl_xonline/cli.py`): `wlxo run`'s refusals, each naming the file by its path and never
-its contents; every default labeled; `wlxo schemas export`; and the views it serves, with the last
+"""`wlxlf` (`wl_xlivefeed/cli.py`): `wlxlf run`'s refusals, each naming the file by its path and never
+its contents; every default labeled; `wlxlf schemas export`; and the views it serves, with the last
 line's age read at request time and `--quiet-after` deciding what is receiving.
 
 These run in-process and never reach a stream: the end-to-end run, with the rig's own stream, is
@@ -17,9 +17,9 @@ from pathlib import Path
 import pytest
 import zmq
 
-from wl_xonline import cli
-from wl_xonline.cli import DEFAULTS, TokenRefused, main, read_token
-from wl_xonline.stream import Envelope, Frame
+from wl_xlivefeed import cli
+from wl_xlivefeed.cli import DEFAULTS, TokenRefused, main, read_token
+from wl_xlivefeed.stream import Envelope, Frame
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = "Tk-cli-0123456789"
@@ -38,7 +38,7 @@ def _reader_key(path: Path) -> Path:
 @pytest.fixture
 def setup(tmp_path):
     """A token file, a reader's key, and a wl-xtasks tree with nothing declared, each outside any
-    checkout; and `argv(**changes)`, `wlxo run`'s arguments with any of them changed."""
+    checkout; and `argv(**changes)`, `wlxlf run`'s arguments with any of them changed."""
     token = tmp_path / "token"
     token.write_text(f"{TOKEN}\n", encoding="ascii")
     key = _reader_key(tmp_path / "live-pc.key")
@@ -61,7 +61,7 @@ def test_run_refuses_a_missing_token_file_naming_the_path(setup, tmp_path, capsy
     missing = tmp_path / "nowhere" / "token"
     assert main(setup(token_file=str(missing))) == 1
     said = capsys.readouterr().err
-    assert said == f"wlxo run: refused: the views' token file {missing} does not exist\n"
+    assert said == f"wlxlf run: refused: the views' token file {missing} does not exist\n"
 
     (tmp_path / "empty").write_text("  \n", encoding="ascii")
     (tmp_path / "spaced").write_text("two words\n", encoding="ascii")
@@ -102,7 +102,7 @@ def test_an_address_that_cannot_be_bound_exits_1_naming_it(setup, capsys):
         port = held.getsockname()[1]
         assert main(setup(http=f"127.0.0.1:{port}")) == 1
     said = capsys.readouterr().err
-    assert said.startswith(f"wlxo run: refused: --http 127.0.0.1:{port} cannot be bound")
+    assert said.startswith(f"wlxlf run: refused: --http 127.0.0.1:{port} cannot be bound")
 
 
 def test_a_usage_error_exits_2(setup, capsys):
@@ -141,7 +141,7 @@ def test_every_default_is_labeled_in_help(capsys):
 
 
 def test_every_number_reaches_the_analysis(setup, monkeypatch):
-    """`wlxo run`'s numbers are the ones the analysis is built with, flag by flag."""
+    """`wlxlf run`'s numbers are the ones the analysis is built with, flag by flag."""
     built = {}
 
     class Built(Exception):
@@ -170,7 +170,7 @@ def test_schemas_export_writes_the_schema(tmp_path, capsys):
 
 
 def test_the_command_is_installed():
-    done = subprocess.run([sys.executable, "-m", "wl_xonline.cli", "schemas", "--help"], capture_output=True,
+    done = subprocess.run([sys.executable, "-m", "wl_xlivefeed.cli", "schemas", "--help"], capture_output=True,
                           text=True, check=False)
     assert done.returncode == 0 and "export" in done.stdout
 

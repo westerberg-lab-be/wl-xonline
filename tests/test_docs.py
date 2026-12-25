@@ -19,6 +19,7 @@ ASKS = {
     "pending-wl-works-amendments.md": ["W1", "W2", "W3", "W4"],
     "pending-wl-xcon-amendments.md": ["N1", "N2"],
 }
+# The asks are dated records, so they keep the names of their dates (wl-xonline).
 HEADING = re.compile(r"^## ([A-Z]+\d+)\. ", re.MULTILINE)
 STATUS = re.compile(r"^\*\*Status:\*\* (drafted|sent) \d{4}-\d{2}-\d{2}", re.MULTILINE)
 
@@ -49,7 +50,7 @@ def test_each_ask_has_a_status_a_reason_and_what_holds_until_it_arrives():
     assert bad == [], bad
 
 
-def test_the_xgameover_and_works_asks_say_what_wl_xonline_does_with_them():
+def test_the_xgameover_and_works_asks_say_what_wl_xlivefeed_does_with_them():
     bad = [
         ask
         for name in ("pending-wl-xgameover-amendments.md", "pending-wl-works-amendments.md")

@@ -45,7 +45,7 @@ unreadable on the tracker, its key named, and left out; the next line is read.
 **A line costs an append; the blocks run on a refresh** (XO-009, ruled 2026-12-06). `add` turns
 the line into its row and appends it to the task's rows, which are kept, never rebuilt from the
 lines. The blocks run only in `refresh`: at most once every `refresh_s` seconds on `clock` (the
-`wlxo run` flag `--refresh`), and then only for a task with `every_trials` or more lines since its
+`wlxlf run` flag `--refresh`), and then only for a task with `every_trials` or more lines since its
 blocks last ran. A session's end forces a last refresh of its tasks with any line not yet run
 (`finish`): when a line of another session arrives, and when the caller says the stream went quiet
 or the replay ended. So a view's numbers are, as before, the offline function's on every row seen
@@ -81,18 +81,18 @@ from wl_xgameover.past import Past
 from wl_xgameover.report import BlockEntry
 from wl_xgameover.session import INTERLUDE, SessionView, task_name
 
-from wl_xonline import labels, lines
-from wl_xonline.labels import Label
-from wl_xonline.lines import Unreadable
-from wl_xonline.tracker import SESSIONS, Accepted, Tracker, animal_id, check_sessions
-from wl_xonline.views import RECENT_TRIALS, FigureRef, LiveBlock, RecentTrial, SessionInfo, TaskView, pane_hint
+from wl_xlivefeed import labels, lines
+from wl_xlivefeed.labels import Label
+from wl_xlivefeed.lines import Unreadable
+from wl_xlivefeed.tracker import SESSIONS, Accepted, Tracker, animal_id, check_sessions
+from wl_xlivefeed.views import RECENT_TRIALS, FigureRef, LiveBlock, RecentTrial, SessionInfo, TaskView, pane_hint
 
 __all__ = ["LIVE", "RECENT_TRIALS", "REFRESH_S", "LiveRunner", "Unreadable", "not_live"]
 
 #: The `when`s that run live.
 LIVE = ("online", "both")
 
-#: Seconds between refreshes, at the least: the default of `wlxo run --refresh`, a choice,
+#: Seconds between refreshes, at the least: the default of `wlxlf run --refresh`, a choice,
 #: unmeasured. wl.works pulls the views no oftener than every 5 s (its answer to W1/W2,
 #: 2026-12-06), so blocks run oftener would be drawn for nobody there.
 REFRESH_S = 5.0

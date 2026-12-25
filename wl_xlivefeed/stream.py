@@ -50,8 +50,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from wl_xonline import labels
-from wl_xonline.labels import Label
+from wl_xlivefeed import labels
+from wl_xlivefeed.labels import Label
 
 #: The stream schema this runner reads: wl-xcon's `trialstream.SCHEMA` (the plan's Call 1).
 SCHEMA = 1
@@ -321,7 +321,7 @@ class Subscriber:
             self.close()
             raise RuntimeError(f"the trial stream's subscriber could not start: {error}") from None
         self._thread = threading.Thread(target=self._read, args=(sub,),
-                                        name="wlxo-trial-stream", daemon=True)
+                                        name="wlxlf-trial-stream", daemon=True)
         self._thread.start()
 
     def _read(self, sub) -> None:

@@ -1,18 +1,18 @@
-"""`wlxo`: run the live PC, check a task's live blocks, and export the views' schema (the plan's
+"""`wlxlf`: run the live PC, check a task's live blocks, and export the views' schema (the plan's
 Tasks 6 and 7).
 
-    wlxo run --stream ENDPOINT --stream-key PATH --xtasks DIR --http HOST:PORT --token-file PATH
+    wlxlf run --stream ENDPOINT --stream-key PATH --xtasks DIR --http HOST:PORT --token-file PATH
              [--queue N] [--rcvhwm N] [--every-trials N] [--refresh S] [--sessions N]
              [--quiet-after S]
-    wlxo check TASK --xtasks DIR --xcon DIR --sessions DIR...
-    wlxo schemas export DIR
+    wlxlf check TASK --xtasks DIR --xcon DIR --sessions DIR...
+    wlxlf schemas export DIR
 
-**`wlxo check`** is check 10 of the integration gate (`gate.py`): the task's live blocks on the
+**`wlxlf check`** is check 10 of the integration gate (`gate.py`): the task's live blocks on the
 simulated session folders given, replayed through the rig's framing from the wl-xcon checkout
 given, streamed over loopback, and held to wl-xgameover's numbers. It prints one line, `check 10 (live
 analysis): passed: ...` or `... failed: <why>`, and exits 0 on a pass and 1 on a fail.
 
-**`wlxo run`** reads the rig's trial stream as a listed reader (`--stream-key`, the reader's key
+**`wlxlf run`** reads the rig's trial stream as a listed reader (`--stream-key`, the reader's key
 file `wlx trial-stream-key reader` made on the rig; the PI's "Require a key", 2026-12-06), runs
 each task's live blocks with wl-xgameover's code on the lines seen, and serves the views read-only
 (`httpd.py`) behind the token in `--token-file`. Three threads, as the plan's "Threads on the live
@@ -36,7 +36,7 @@ each time it wakes from an empty queue.
 monotonic clock. While it does not, `GET /health` is `degraded`, saying so, and names no session,
 so wl.works' *Live now* goes when the rig's stream goes quiet (wl.works' spec, section 5).
 
-**Exit codes** of `wlxo run`: 0 on a stop; 2 for a usage error (argparse's); 1 when it cannot start: the
+**Exit codes** of `wlxlf run`: 0 on a stop; 2 for a usage error (argparse's); 1 when it cannot start: the
 address cannot be bound, or the token, the stream's key or wl-xtasks cannot be read. A refusal is
 one sentence naming the file by its path and never its contents.
 """
@@ -51,12 +51,12 @@ import threading
 import time
 from pathlib import Path
 
-from wl_xonline import __version__, gate, httpd, stream
-from wl_xonline import views as _views
-from wl_xonline.live import REFRESH_S, LiveRunner
-from wl_xonline.stream import Frame
-from wl_xonline.tracker import SESSIONS, Tracker
-from wl_xonline.views import RunnerInfo, StreamState, Views
+from wl_xlivefeed import __version__, gate, httpd, stream
+from wl_xlivefeed import views as _views
+from wl_xlivefeed.live import REFRESH_S, LiveRunner
+from wl_xlivefeed.stream import Frame
+from wl_xlivefeed.tracker import SESSIONS, Tracker
+from wl_xlivefeed.views import RunnerInfo, StreamState, Views
 
 __all__ = ["DEFAULTS", "WAKE_S", "TokenRefused", "main", "read_token"]
 
@@ -145,7 +145,7 @@ def _address(text: str) -> tuple[str, int]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="wlxo", description="wl-xonline: each task's live analyses during a session, read-only.")
+        prog="wlxlf", description="wl-xlivefeed: each task's live analyses during a session, read-only.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     run = commands.add_parser(
@@ -230,7 +230,7 @@ class _Live:
         self.tracker = Tracker(sessions=sessions)
         self.runner = LiveRunner(xtasks, every_trials=every_trials, tracker=self.tracker, sessions=sessions,
                                  refresh_s=refresh, clock=clock)
-        self._info = RunnerInfo(wl_xonline_version=__version__, wl_xgameover_version=wl_xgameover.__version__,
+        self._info = RunnerInfo(wl_xlivefeed_version=__version__, wl_xgameover_version=wl_xgameover.__version__,
                                 xtasks_commit=_commit(xtasks))
         self._endpoint, self._quiet, self._clock = endpoint, quiet_after, clock
         self._envelope = None
@@ -289,7 +289,7 @@ class _Live:
 
 
 def _refused(text: str) -> int:
-    print(f"wlxo run: refused: {text}", file=sys.stderr, flush=True)
+    print(f"wlxlf run: refused: {text}", file=sys.stderr, flush=True)
     return 1
 
 
@@ -323,7 +323,7 @@ def _run(args: argparse.Namespace) -> int:
             subscriber.start()
         except RuntimeError as error:
             return _refused(str(error))
-        print(f"wlxo run: serving the live views read-only at {server.url} (GET /health, GET /views and its "
+        print(f"wlxlf run: serving the live views read-only at {server.url} (GET /health, GET /views and its "
               f"figures, behind the token in {args.token_file}); reading the trial stream at {args.stream} as "
               f"the reader in {args.stream_key}", flush=True)
         try:
@@ -335,7 +335,7 @@ def _run(args: argparse.Namespace) -> int:
         signal.signal(signal.SIGTERM, previous)
         server.close()
         subscriber.close()
-    print("wlxo run: stopped", flush=True)
+    print("wlxlf run: stopped", flush=True)
     return 0
 
 

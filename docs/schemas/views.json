@@ -387,8 +387,8 @@
           "title": "Wl Xgameover Version",
           "type": "string"
         },
-        "wl_xonline_version": {
-          "title": "Wl Xonline Version",
+        "wl_xlivefeed_version": {
+          "title": "Wl Xlivefeed Version",
           "type": "string"
         },
         "xtasks_commit": {
@@ -405,7 +405,7 @@
         }
       },
       "required": [
-        "wl_xonline_version",
+        "wl_xlivefeed_version",
         "wl_xgameover_version"
       ],
       "title": "RunnerInfo",

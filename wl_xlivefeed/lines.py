@@ -13,7 +13,7 @@ it is no dependency of the live PC, and wl-xgameover's own readers import it onl
 
 **Where the two must part:**
 - `start_s` and `stop_s` are NaN. The line carries no trial times; offline they come from the
-  strobed words, which no live source carries (wl-xonline phase 2).
+  strobed words, which no live source carries (wl-xlivefeed phase 2).
 - `block_id` is the line's `block_in_session`, and `run_number` its `run_in_session` (or `run` + 1
   where that is not a whole number, as wl-xsavefile numbers a run whose start row it lacks). Offline
   they come from the strobed `BLOCK_START` payload and `runs.jsonl`'s start row, which the rig

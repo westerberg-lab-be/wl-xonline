@@ -48,15 +48,15 @@ import json
 import string
 from dataclasses import dataclass, field, replace
 
-from wl_xonline import labels, lines
-from wl_xonline.labels import Label
-from wl_xonline.stream import Frame
+from wl_xlivefeed import labels, lines
+from wl_xlivefeed.labels import Label
+from wl_xlivefeed.stream import Frame
 
 #: The kinds `note` takes: what `parse` and the subscriber say.
 _NOTED = frozenset({"unreadable", "stream_schema", "fell_behind"})
 
 #: How many sessions' state the tracker and the live runner keep, the most recent, by default:
-#: `wlxo run --sessions` (a choice, unmeasured). The rig runs its sessions one after another, so
+#: `wlxlf run --sessions` (a choice, unmeasured). The rig runs its sessions one after another, so
 #: a few more than one covers a resume after a demo or a test session in between.
 SESSIONS = 8
 

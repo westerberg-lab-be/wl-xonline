@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "wl-xonline"
+name = "wl-xlivefeed"
 version = "0.0.1"
 description = "Each task's live analyses during a session: wl-xgameover's blocks on the rig's trial stream, read-only"
 readme = "README.md"
@@ -18,7 +18,7 @@ dependencies = [
     # report's models), so the math lives once. Pinned to a commit on its `main`. numpy and
     # matplotlib come with it.
     "wl-xgameover @ git+https://github.com/westerberg-lab-be/wl-xgameover.git@bdf35eb5ae59acf348e53780e42eb18bc7218e20",
-    # The views' models (`wl_xonline/views.py`); wl-xgameover's report models are pydantic 2 too.
+    # The views' models (`wl_xlivefeed/views.py`); wl-xgameover's report models are pydantic 2 too.
     "pydantic>=2",
 ]
 
@@ -32,11 +32,10 @@ dev = ["pytest>=8", "coverage>=7.10"]
 test = ["pyyaml>=6", "numpy>=1.24"]
 
 [project.scripts]
-# `wl_xonline.cli` is written by T6; until then the command fails on import.
-wlxo = "wl_xonline.cli:main"
+wlxlf = "wl_xlivefeed.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["wl_xonline*"]
+include = ["wl_xlivefeed*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

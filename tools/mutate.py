@@ -86,16 +86,16 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-# [wl-xonline] Provenance: copied from wl-xcon's `tools/mutate.py` at its `main` commit
-# [wl-xonline] 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xonline's T0). Changed:
-# [wl-xonline] `PACKAGE_DIR` and `MAP_DIRS` name `wl_xonline`. Nothing else differs:
-# [wl-xonline] `tests/test_skeleton.py` diffs this file against that commit's, with these lines set
-# [wl-xonline] aside. The comments' history (XC- items, CI runs, dates) and the `WLX_` variable
-# [wl-xonline] names are wl-xcon's, kept so the copy stays exact; a fix made there is not made here
-# [wl-xonline] unless it is copied.
+# [wl-xlivefeed] Provenance: copied from wl-xcon's `tools/mutate.py` at its `main` commit
+# [wl-xlivefeed] 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xlivefeed's T0). Changed:
+# [wl-xlivefeed] `PACKAGE_DIR` and `MAP_DIRS` name `wl_xlivefeed`. Nothing else differs:
+# [wl-xlivefeed] `tests/test_skeleton.py` diffs this file against that commit's, with these lines set
+# [wl-xlivefeed] aside. The comments' history (XC- items, CI runs, dates) and the `WLX_` variable
+# [wl-xlivefeed] names are wl-xcon's, kept so the copy stays exact; a fix made there is not made here
+# [wl-xlivefeed] unless it is copied.
 ROOT = Path(__file__).resolve().parent.parent
 #: The package the map covers, every `*.py` directly in it (Call 8 of the CI-time plan).
-PACKAGE_DIR = "wl_xonline"
+PACKAGE_DIR = "wl_xlivefeed"
 
 #: Written before a file is mutated and removed after it is restored. A `finally`
 #: cannot survive SIGKILL, and a timeout kills -- which once left a neutered
@@ -229,7 +229,7 @@ SELECT_ENV = "WLX_SUITE_SELECT"
 #: The map's coverage configuration (CI-time design §4.1).
 COVERAGE_RC = PROGRESS_PLUGIN_DIR / "coverage.ini"
 #: What the map's hash covers (`tree_hash`): what a test can import or read.
-MAP_DIRS = ("wl_xonline", "tests")
+MAP_DIRS = ("wl_xlivefeed", "tests")
 
 #: `-rfE` makes pytest end with one line per failed or errored test. **Keeping only
 #: the last line is how the 2026-09-25 nightly went red on a flaky test without once

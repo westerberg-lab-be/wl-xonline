@@ -1,4 +1,4 @@
-"""The subscriber (`wl_xonline/stream.py`): the SUB end of the rig's trial stream, holding a
+"""The subscriber (`wl_xlivefeed/stream.py`): the SUB end of the rig's trial stream, holding a
 reader's key, on a thread of its own that never blocks on the analysis.
 
 These tests need no wl-xcon checkout: the publisher is a CURVE PUB made here, and a reader's key
@@ -18,9 +18,9 @@ import pytest
 
 zmq = pytest.importorskip("zmq")
 
-from wl_xonline import stream  # noqa: E402
-from wl_xonline.labels import Label  # noqa: E402
-from wl_xonline.stream import (  # noqa: E402
+from wl_xlivefeed import stream  # noqa: E402
+from wl_xlivefeed.labels import Label  # noqa: E402
+from wl_xlivefeed.stream import (  # noqa: E402
     Frame,
     KeyRefused,
     ReaderKey,
@@ -270,7 +270,7 @@ def test_the_messages_are_read_on_the_subscribers_own_thread(rig, subscribers, m
     sub = subscribers(rig.endpoint, key=read_reader_key(rig.key_file), rcvhwm=10, queue=4)
     sub.start()
     _joined(rig, sub)
-    assert threads == {"wlxo-trial-stream"}
+    assert threads == {"wlxlf-trial-stream"}
 
 
 # --- The reader's key ------------------------------------------------------------------------

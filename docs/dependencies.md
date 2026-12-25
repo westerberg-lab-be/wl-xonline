@@ -12,7 +12,7 @@ read from the project's own files is marked UNVERIFIED.
 
 - **wl-xgameover** (pinned to `bdf35eb5ae59acf348e53780e42eb18bc7218e20`, on its `main`) — the live blocks are its own, run by its runner on the trials seen; installed from GitHub at the pin, and its checkout at the pin read for its session fixtures in tests. License: Apache-2.0; its `LICENSE` is a byte copy of this repository's, compared 2026-12-06.
 - **pydantic** (`>=2`) — the views' models; wl-xgameover's report models, which a view carries, are pydantic 2 too. License: MIT, the `License-Expression` of pydantic 2.14.4's wheel, read 2026-12-06.
-- **numpy** and **matplotlib**, wl-xgameover's own dependencies, installed with it and not imported here directly (`wlxo run` renders a figure with wl-xgameover's `render_png`, which imports matplotlib): numpy `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`, the `License-Expression` of numpy 2.5.5's wheel; matplotlib the Matplotlib License, a PSF-based permissive license ("License agreement for matplotlib versions 1.3.0 and later", the `License` field of matplotlib 3.11.2's wheel). Both read 2026-12-06.
+- **numpy** and **matplotlib**, wl-xgameover's own dependencies, installed with it and not imported here directly (`wlxlf run` renders a figure with wl-xgameover's `render_png`, which imports matplotlib): numpy `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`, the `License-Expression` of numpy 2.5.5's wheel; matplotlib the Matplotlib License, a PSF-based permissive license ("License agreement for matplotlib versions 1.3.0 and later", the `License` field of matplotlib 3.11.2's wheel). Both read 2026-12-06.
 
 ## Development and tests
 

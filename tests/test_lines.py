@@ -1,4 +1,4 @@
-"""The rig's trial line as wl-xgameover's row (`wl_xonline/lines.py`): **identical inputs, asserted.**
+"""The rig's trial line as wl-xgameover's row (`wl_xlivefeed/lines.py`): **identical inputs, asserted.**
 
 Every live number is wl-xgameover's block run on these rows, so the rows are held to the ones
 wl-xgameover's own rig-record reader builds (`wl_xgameover.preproc.read_rig_session`, through
@@ -21,9 +21,9 @@ import pytest
 from wl_xgameover.preproc import read_rig_session
 from wl_xgameover.table import plain
 
-from wl_xonline.lines import USED, Unreadable, counted, rig_rt_s, run_number, session_view, subject, trial_row
-from wl_xonline.stream import Envelope, Frame
-from wl_xonline.tracker import Tracker
+from wl_xlivefeed.lines import USED, Unreadable, counted, rig_rt_s, run_number, session_view, subject, trial_row
+from wl_xlivefeed.stream import Envelope, Frame
+from wl_xlivefeed.tracker import Tracker
 
 #: The columns the live row and wl-xgameover's rig-record row share, compared value by value. Only
 #: `start_s` and `stop_s` are left out: the line carries no trial times (they are NaN live).
@@ -111,7 +111,7 @@ def test_the_live_view_is_a_live_streams():
 def test_a_line_missing_a_used_key_is_unreadable_and_named(xgameover_sessions):
     """Each key read, removed in turn, makes the line unreadable, naming that key; and the runner
     counts it unreadable and reads the next line."""
-    from wl_xonline.live import LiveRunner
+    from wl_xlivefeed.live import LiveRunner
 
     line = _popout_line(xgameover_sessions)
     assert USED == {"trial_number", "run", "run_in_session", "block_in_session", "block", "condition", "outcome",
@@ -275,7 +275,7 @@ def test_the_live_rows_need_no_wl_xsavefile(xgameover_sessions):
     script = (
         "import json, sys\n"
         "sys.modules['wl_xsavefile'] = None\n"
-        "from wl_xonline import live, lines\n"
+        "from wl_xlivefeed import live, lines\n"
         f"line = json.loads({line!r})\n"
         "row = lines.trial_row(line, run_number=1)\n"
         "view = lines.session_view({1: [row]}, session='s', subject='A', task='popout_search', demo=False)\n"

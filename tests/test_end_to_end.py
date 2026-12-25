@@ -1,6 +1,6 @@
-"""`wlxo run` end to end, against the rig's own trial stream (the plan's Task 6).
+"""`wlxlf run` end to end, against the rig's own trial stream (the plan's Task 6).
 
-`wlxo run` in a process of its own reads a simulated pop-out session that `wlx run
+`wlxlf run` in a process of its own reads a simulated pop-out session that `wlx run
 --trial-stream` runs in another, from a wl-xcon checkout, on its simulators: the pop-out search of
 wl-xtasks on the simulated eye, 40 trials, seed 5, with the pop-out's test declaration
 (`tests/fixtures/declarations/popout_live.toml`: `outcome_grid` online, `behavior_summary` both).
@@ -35,9 +35,9 @@ from pathlib import Path
 
 import pytest
 
-from wl_xonline.live import LiveRunner
-from wl_xonline.stream import Envelope, Frame
-from wl_xonline.tracker import Tracker
+from wl_xlivefeed.live import LiveRunner
+from wl_xlivefeed.stream import Envelope, Frame
+from wl_xlivefeed.tracker import Tracker
 
 DECLARATION = Path(__file__).resolve().parent / "fixtures" / "declarations" / "popout_live.toml"
 SESSION = "2027-01-14_01"
@@ -116,7 +116,7 @@ def _rebuilt(xtasks: Path, lines: list[bytes], first: int):
     return runner
 
 
-def test_wlxo_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon_root, xtasks_root, tmp_path):
+def test_wlxlf_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon_root, xtasks_root, tmp_path):
     from wl_xgameover.figures import polish_problems, render_png
 
     task_file = xtasks_root / "tasks" / "popout_search.py"
@@ -136,12 +136,12 @@ def test_wlxo_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon_
     endpoint = f"tcp://127.0.0.1:{_free_port()}"
 
     live = subprocess.Popen(
-        [sys.executable, "-m", "wl_xonline.cli", "run", "--stream", endpoint, "--stream-key", str(keys / "live-pc.key"),
+        [sys.executable, "-m", "wl_xlivefeed.cli", "run", "--stream", endpoint, "--stream-key", str(keys / "live-pc.key"),
          "--xtasks", str(xtasks), "--http", "127.0.0.1:0", "--token-file", str(token)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     out, err = _Lines(live.stdout), _Lines(live.stderr)
     try:
-        started = out.wait_for("wlxo run: serving", time.monotonic() + 30)
+        started = out.wait_for("wlxlf run: serving", time.monotonic() + 30)
         url = started.split(" at http://", 1)[1].split(" ", 1)[0]
         host, port = url.rsplit(":", 1)
         base = (host, int(port))
@@ -193,7 +193,7 @@ def test_wlxo_run_reads_a_simulated_popout_session_end_to_end(trialstream, xcon_
 
     assert live.returncode == 0, err.text()
     said = out.text() + err.text()
-    assert "wlxo run: stopped" in said and TOKEN not in said
+    assert "wlxlf run: stopped" in said and TOKEN not in said
 
     (task,) = tasks
     assert task["task"] == "popout_search" and task["trials_seen"] == len(lines) - unseen > 0, current

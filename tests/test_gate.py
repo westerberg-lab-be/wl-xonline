@@ -1,4 +1,4 @@
-"""Check 10 of the integration gate (`wl_xonline/gate.py`): a task's live blocks on its simulated
+"""Check 10 of the integration gate (`wl_xlivefeed/gate.py`): a task's live blocks on its simulated
 sessions, replayed through the rig's own framing and streamed over a real socket, equal to wl-xgameover
 where the inputs are the same.
 
@@ -21,9 +21,9 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 from wl_xgameover.blocks import BLOCKS, BlockResult, Metric
 
-from wl_xonline import gate, lines
-from wl_xonline.cli import main
-from wl_xonline.gate import NEURAL, PI_RULE, GateLine, check_live
+from wl_xlivefeed import gate, lines
+from wl_xlivefeed.cli import main
+from wl_xlivefeed.gate import NEURAL, PI_RULE, GateLine, check_live
 
 DECLARATIONS = Path(__file__).resolve().parent / "fixtures" / "declarations"
 POPOUT = ("popout-standard/sessions/2027-01-14_01", "reference-mac/sessions/2026-12-05_01",
@@ -150,6 +150,12 @@ def test_the_popout_passes_check_10(tmp_path, trialstream, xcon_root, popout, xs
     assert str(line).startswith("check 10 (live analysis): passed: popout_search's live blocks")
 
 
+def test_the_labs_own_pop_out_declaration_passes(xtasks_root, xcon_root, popout):
+    """wl-xtasks' `tasks/popout_search/analysis.toml` itself, whose live panels the PI chose (2026-12-06)."""
+    line = check_live("popout_search", xtasks_root=xtasks_root, xcon_root=xcon_root, sessions=popout)
+    assert line.passed and line.reason.startswith("popout_search's live blocks (outcome_grid, behavior_summary) ran on 3"), line
+
+
 def test_a_task_with_no_live_block_fails_with_the_pis_rule(tmp_path, popout):
     """A declaration marking every block offline, and no declaration at all: each fails, quoting
     the PI's rule, before anything is replayed."""
@@ -181,7 +187,7 @@ def test_a_block_the_live_pc_did_not_run_fails_naming_it(tmp_path, trialstream, 
     blocks are not there to compare, and the check says which."""
     from wl_xgameover.declaration import DeclarationError
 
-    from wl_xonline import live
+    from wl_xlivefeed import live
 
     def refused(path, **kwargs):
         raise DeclarationError(["refused for the test"], path)
@@ -424,7 +430,7 @@ def test_the_check_never_raises(tmp_path, popout, monkeypatch):
 
 
 def test_one_line_per_check(tmp_path, trialstream, xcon_root, popout, xsavefile_root, capsys):
-    """`wlxo check` prints exactly one line, and exits 0 on a pass and 1 on a fail."""
+    """`wlxlf check` prints exactly one line, and exits 0 on a pass and 1 on a fail."""
     root = _declare(tmp_path / "x", "popout_live.toml")
     argv = ["check", "popout_search", "--xtasks", str(root), "--xcon", str(xcon_root), "--sessions",
             *map(str, popout)]

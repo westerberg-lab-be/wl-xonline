@@ -1,5 +1,8 @@
 # Asks of wl-xcon
 
+Dated records: wl-xonline below is wl-xlivefeed since 2026-12-25, wl-xeval is wl-xgameover, and wl-preproc is
+wl-xsavefile.
+
 wl-xonline's asks of wl-xcon beyond the trial stream itself, which wl-xcon's own plan builds (its `trial-stream` branch,
 plan T2 and T3). Written here in the requesting repository, following the lab's `pending-wl-*-amendments.md`
 convention. They come from wl-xonline's design

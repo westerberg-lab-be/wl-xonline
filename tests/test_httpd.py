@@ -1,4 +1,4 @@
-"""The live views served read-only (`wl_xonline/httpd.py`): the bearer token on every path, `GET`
+"""The live views served read-only (`wl_xlivefeed/httpd.py`): the bearer token on every path, `GET`
 and `HEAD` only, the figures rendered once for each time they were drawn, the protocol's Part 1
 `/health`, and no log line holding the token.
 
@@ -17,13 +17,13 @@ from pathlib import Path
 import pytest
 from wl_xgameover.report import BlockEntry
 
-from wl_xonline import httpd, views
-from wl_xonline.httpd import PNG_SIGNATURE
-from wl_xonline.labels import rig_scored
-from wl_xonline.live import LiveRunner
-from wl_xonline.stream import Envelope, Frame
-from wl_xonline.tracker import Tracker
-from wl_xonline.views import FigureRef, LiveBlock, RunnerInfo, SessionInfo, StreamState, TaskView, Views
+from wl_xlivefeed import httpd, views
+from wl_xlivefeed.httpd import PNG_SIGNATURE
+from wl_xlivefeed.labels import rig_scored
+from wl_xlivefeed.live import LiveRunner
+from wl_xlivefeed.stream import Envelope, Frame
+from wl_xlivefeed.tracker import Tracker
+from wl_xlivefeed.views import FigureRef, LiveBlock, RunnerInfo, SessionInfo, StreamState, TaskView, Views
 
 TOKEN = "Tk-0123456789abcdef-ZZ"
 GOOD = {"Authorization": f"Bearer {TOKEN}"}
@@ -38,7 +38,7 @@ def _views(*, receiving: bool = True, session: bool = True, age: float | None = 
             for name in figures]
     block = LiveBlock(entry=BlockEntry(name="outcome_grid", version=1, status="ran"), partial=False, inputs=[rig_scored()],
                       figures=refs)
-    return Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xgameover_version="0.0.1"),
+    return Views(runner=RunnerInfo(wl_xlivefeed_version="0.0.1", wl_xgameover_version="0.0.1"),
                  stream=StreamState(endpoint="tcp://rig:5600", receiving=receiving, lines=seen,
                                     last_line_age_s=age),
                  session=SessionInfo(id="2027-01-14_01", subject="REFERENCE", demo=False) if session else None,
@@ -144,7 +144,7 @@ def test_only_get_and_head(served, tmp_path, xgameover_sessions):
         return runner.figure(task, block, figure)
 
     info, tasks = before
-    current = Views(runner=RunnerInfo(wl_xonline_version="0.0.1", wl_xgameover_version="0.0.1"),
+    current = Views(runner=RunnerInfo(wl_xlivefeed_version="0.0.1", wl_xgameover_version="0.0.1"),
                     stream=StreamState(endpoint="tcp://rig:5600", receiving=True, lines=3), session=info,
                     tasks=tasks)
     server, _, _ = served(current, render)
@@ -233,10 +233,10 @@ def test_the_token_is_in_no_log_line(served, capfd):
     written = log.getvalue() + "".join(capfd.readouterr())
     assert TOKEN not in written
     lines = log.getvalue().splitlines()
-    assert lines[:5] == ["wlxo http: 127.0.0.1 GET /views 200", "wlxo http: 127.0.0.1 GET /views 200",
-                         f"wlxo http: 127.0.0.1 GET {GRID} 200", "wlxo http: 127.0.0.1 POST - 405",
-                         "wlxo http: 127.0.0.1 GET - 401"]
-    assert lines[5:] == ["wlxo http: 127.0.0.1 GET - 401", "wlxo http: 127.0.0.1 - - 400"]
+    assert lines[:5] == ["wlxlf http: 127.0.0.1 GET /views 200", "wlxlf http: 127.0.0.1 GET /views 200",
+                         f"wlxlf http: 127.0.0.1 GET {GRID} 200", "wlxlf http: 127.0.0.1 POST - 405",
+                         "wlxlf http: 127.0.0.1 GET - 401"]
+    assert lines[5:] == ["wlxlf http: 127.0.0.1 GET - 401", "wlxlf http: 127.0.0.1 - - 400"]
 
 
 def test_health_is_the_protocols_part_1_shape(served, monkeypatch):
