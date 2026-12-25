@@ -1,37 +1,49 @@
 name: ci
 
-# Modeled on wl-xeval's `.github/workflows/ci.yml` (its first commit, 7542014, 2026-12-06), itself
+# Modeled on wl-xgameover's `.github/workflows/ci.yml` (its `main` at bdf35eb5, 2026-12-25), itself
 # modeled on wl-xcon's; their comments record how each step below was found to be needed.
 #
-# **Three neighboring checkouts, inside the workspace.** wl-xonline reads the trial stream
-# wl-xcon's rig publishes and runs its tests on wl-xcon's simulated sessions; it reads a task's
-# analysis declaration from wl-xtasks; and wl-xeval's readers, which it runs, import wl-preproc's.
-# `actions/checkout` resolves `path` against $GITHUB_WORKSPACE and refuses anything escaping it,
-# so each goes into `<repo>/<name>`, where `tests/conftest.py` looks after `../<name>`. All three
-# are public, so the default `GITHUB_TOKEN` reads them with no `token:`.
+# **Four neighboring checkouts, inside the workspace.** wl-xlivefeed reads the trial stream wl-xcon's
+# rig publishes and runs its tests on wl-xcon's simulated sessions; it reads a task's analysis
+# declaration from wl-xtasks; wl-xgameover's rig-record reader, which the tests hold the live rows to,
+# imports wl-xsavefile's; and wl-xgameover's checkout holds the sessions those tests read.
+# `actions/checkout` resolves `path` against $GITHUB_WORKSPACE and refuses anything escaping it, so
+# each goes into `<repo>/<name>`, where `tests/conftest.py` looks after `../<name>`. All four are
+# public, so the default `GITHUB_TOKEN` reads them with no `token:`.
 #
-# **wl-xcon and wl-xtasks at `main`; wl-preproc at `main` too.** The plan asks for wl-preproc "at
-# wl-xcon's pin", and wl-xcon pins none: its own CI checks out wl-preproc's default branch, `main`
-# (its `.github/workflows/ci.yml` at 7b70ab8e, read 2026-12-06). This follows it, so wl-xcon's
-# simulated sessions run here against the wl-preproc they are tested with there.
+# **wl-xgameover at its pin**, the commit `pyproject.toml` installs and `wl.yaml` records: its checkout
+# there gives the tests the session records of the code they run. `tests/test_skeleton.py` holds the
+# three equal. **wl-xsavefile at the commit wl-xgameover pins**, so its readers are the ones that
+# package is tested with. wl-xcon and wl-xtasks at `main`.
 #
-# **wl-sync too.** wl-preproc's readers import `wl_sync` at module level, and these jobs install
-# none of wl-preproc's own dependencies (its pipeline stack). So wl-sync alone is installed, at the
-# commit wl-preproc's own `pyproject.toml` pins, read at run time so the pin follows theirs.
+# **wl-sync too.** wl-xsavefile's readers import `wl_sync` at module level, and these jobs install
+# none of wl-xsavefile's own dependencies (its pipeline stack). So wl-sync alone is installed, at the
+# commit wl-xsavefile's own `pyproject.toml` pins, read at run time so the pin follows theirs.
 #
-# **No skips.** `WLXO_REQUIRE_XCON`, `WLXO_REQUIRE_XTASKS` and `WLXO_REQUIRE_PREPROC` turn a
-# missing checkout from a skip into a failure: a contract test that is allowed to not run is not
-# a contract test.
+# **No skips.** `WLXLF_REQUIRE_XCON`, `WLXLF_REQUIRE_XTASKS`, `WLXLF_REQUIRE_XSAVEFILE` and
+# `WLXLF_REQUIRE_XGAMEOVER` turn a missing checkout from a skip into a failure: a contract test that is
+# allowed to not run is not a contract test.
 
 on:
   push:
   pull_request:
   schedule:
-    # The full mutation sweep, nightly. The per-push gate selects on changed files and does not
+    # The suite nightly, and on the first Saturday of the month the full mutation sweep too (the PI's
+    # rule for the lab's checks, 2026-12-24: "Only changes, full monthly"; `mutation-full` picks the
+    # day). The per-push gate selects on changed files and does not
     # escalate on a shared file (tools/mutation_gate.py's GLOBAL), and cannot see a test deleted
     # from one file that was the only cover of a function in another; this is what catches those.
     - cron: "53 3 * * *"
   workflow_dispatch:
+
+env:
+  # The wl-xgameover commit `pyproject.toml` and `wl.yaml` pin.
+  WL_XGAMEOVER_PIN: bdf35eb5ae59acf348e53780e42eb18bc7218e20
+  # The wl-xsavefile commit that wl-xgameover's `wl.yaml` pins at that commit.
+  WL_XSAVEFILE_PIN: 8d26465b488ee5b92b21abc799f7d3a5f17ce042
+  # The pydantic whose JSON Schema writer `docs/schemas` was exported with. Another may order or name
+  # the same schema's parts otherwise, and a release of it must not fail this check on its own.
+  SCHEMA_PYDANTIC: "2.14.4"
 
 jobs:
   test:
@@ -44,7 +56,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - name: Check out wl-xcon's main, with its history, inside the workspace
+      - name: Check out wl-xsavefile at the pin inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xsavefile
+          ref: ${{ env.WL_XSAVEFILE_PIN }}
+          path: wl-xsavefile
+      - name: Check out wl-xtasks's main inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xtasks
+          ref: main
+          path: wl-xtasks
+      - name: Check out wl-xcon's main inside the workspace
         uses: actions/checkout@v7
         with:
           repository: westerberg-lab-be/wl-xcon
@@ -53,24 +77,18 @@ jobs:
           # The whole history: `tests/test_skeleton.py` reads the commit the mutation tools'
           # provenance lines name, which a depth-1 clone of a later `main` does not hold.
           fetch-depth: 0
-      - name: Check out wl-xtasks's main inside the workspace
+      - name: Check out wl-xgameover at the pin inside the workspace
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-xtasks
-          ref: main
-          path: wl-xtasks
-      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
-        uses: actions/checkout@v7
-        with:
-          repository: westerberg-lab-be/wl-preproc
-          ref: main
-          path: wl-preproc
-      - name: Install wl-sync at wl-preproc's own pin
+          repository: westerberg-lab-be/wl-xgameover
+          ref: ${{ env.WL_XGAMEOVER_PIN }}
+          path: wl-xgameover
+      - name: Install wl-sync at wl-xsavefile's own pin
         # No pin found fails the step: an unpinned wl-sync would be a moving contract.
         run: |
           req="$(python - <<'PY'
           import re, sys, tomllib
-          with open("wl-preproc/pyproject.toml", "rb") as f:
+          with open("wl-xsavefile/pyproject.toml", "rb") as f:
               project = tomllib.load(f)["project"]
           deps = list(project.get("dependencies", []))
           for extra in project.get("optional-dependencies", {}).values():
@@ -80,26 +98,41 @@ jobs:
                   print(dep.strip())
                   break
           else:
-              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+              sys.exit("wl-xsavefile/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
           PY
           )"
           pip install "$req"
       - run: pip install -e ".[dev,test]"
-      # T6 adds a "views schema is current" step here
-      # (`wlxo schemas export docs/schemas && git diff --exit-code docs/schemas`).
+      - name: The exported schemas are current
+        # `wlxlf schemas export` writes docs/schemas from the models; wl.works builds against the
+        # committed files, so a difference, or an exported file never committed, fails the step.
+        # Exported with SCHEMA_PYDANTIC, so a pydantic release cannot fail it on its own.
+        run: |
+          python -m venv "$RUNNER_TEMP/schemas"
+          "$RUNNER_TEMP/schemas/bin/pip" install -e . "pydantic==$SCHEMA_PYDANTIC"
+          "$RUNNER_TEMP/schemas/bin/wlxlf" schemas export docs/schemas
+          git add --intent-to-add docs/schemas
+          git diff --exit-code docs/schemas
       - run: pytest -q
         env:
-          WLXO_REQUIRE_XCON: "1"
-          WLXO_REQUIRE_XTASKS: "1"
-          WLXO_REQUIRE_PREPROC: "1"
+          WLXLF_REQUIRE_XSAVEFILE: "1"
+          WLXLF_REQUIRE_XTASKS: "1"
+          WLXLF_REQUIRE_XCON: "1"
+          WLXLF_REQUIRE_XGAMEOVER: "1"
 
   mutation:
     # A green suite proves the tests pass; this proves they can fail. Every function of each
     # module this push changed (or whose own test file it changed) is neutered in turn, and the
-    # job fails if any survives. The gate refuses to run at all while a module in `wl_xonline/`
+    # job fails if any survives. The gate refuses to run at all while a module in `wl_xlivefeed/`
     # is in neither RETURNS nor EXEMPT. Read its output, not its exit code.
+    # In 6 parts side by side, each a near-equal run of the changed modules' functions (`--shard`):
+    # GitHub ends a job after six hours, and one job took close to three for wl-xgameover's build.
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -108,7 +141,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Check out wl-xcon's main, with its history, inside the workspace
+      - name: Check out wl-xsavefile at the pin inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xsavefile
+          ref: ${{ env.WL_XSAVEFILE_PIN }}
+          path: wl-xsavefile
+      - name: Check out wl-xtasks's main inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xtasks
+          ref: main
+          path: wl-xtasks
+      - name: Check out wl-xcon's main inside the workspace
         uses: actions/checkout@v7
         with:
           repository: westerberg-lab-be/wl-xcon
@@ -117,24 +162,17 @@ jobs:
           # The whole history: `tests/test_skeleton.py` reads the commit the mutation tools'
           # provenance lines name, which a depth-1 clone of a later `main` does not hold.
           fetch-depth: 0
-      - name: Check out wl-xtasks's main inside the workspace
+      - name: Check out wl-xgameover at the pin inside the workspace
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-xtasks
-          ref: main
-          path: wl-xtasks
-      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
-        uses: actions/checkout@v7
-        with:
-          repository: westerberg-lab-be/wl-preproc
-          ref: main
-          path: wl-preproc
-      - name: Install wl-sync at wl-preproc's own pin
-        # No pin found fails the step: an unpinned wl-sync would be a moving contract.
+          repository: westerberg-lab-be/wl-xgameover
+          ref: ${{ env.WL_XGAMEOVER_PIN }}
+          path: wl-xgameover
+      - name: Install wl-sync at wl-xsavefile's own pin
         run: |
           req="$(python - <<'PY'
           import re, sys, tomllib
-          with open("wl-preproc/pyproject.toml", "rb") as f:
+          with open("wl-xsavefile/pyproject.toml", "rb") as f:
               project = tomllib.load(f)["project"]
           deps = list(project.get("dependencies", []))
           for extra in project.get("optional-dependencies", {}).values():
@@ -144,16 +182,17 @@ jobs:
                   print(dep.strip())
                   break
           else:
-              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+              sys.exit("wl-xsavefile/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
           PY
           )"
           pip install "$req"
       - run: pip install -e ".[dev,test]"
       - name: Mutation gate (changed modules only)
         env:
-          WLXO_REQUIRE_XCON: "1"
-          WLXO_REQUIRE_XTASKS: "1"
-          WLXO_REQUIRE_PREPROC: "1"
+          WLXLF_REQUIRE_XSAVEFILE: "1"
+          WLXLF_REQUIRE_XTASKS: "1"
+          WLXLF_REQUIRE_XCON: "1"
+          WLXLF_REQUIRE_XGAMEOVER: "1"
         # A new branch's first push carries an all-zero `before`, and a force-push one no longer in
         # history; the gate will not guess, so it is handed `origin/main` instead.
         run: |
@@ -165,19 +204,51 @@ jobs:
               base="origin/main"
             fi
           fi
-          python tools/mutation_gate.py --changed-only --base "$base"
+          python tools/mutation_gate.py --changed-only --base "$base" --shard "${{ matrix.part }}/6"
 
   mutation-full:
-    # Every module in RETURNS, nightly and on demand. One job while the package is small; shard it
-    # (`--shard K/N`, as wl-xcon's nightly does) when a sweep nears GitHub's six-hour job limit.
+    # Every module in RETURNS, on the first Saturday of the month (UTC, by the day the run starts) and
+    # on demand, in the same 6 parts. On other nights `due` says no and nothing after it runs. Cron
+    # can't name that day: a line with a day of the month and of the week runs on either.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - name: Is a full sweep due
+        id: due
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; echo "Asked for by hand: the full sweep."
+          elif [ "$(date -u +%u)" = 6 ] && [ "$(date -u +%-d)" -le 7 ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; echo "The first Saturday of the month (UTC): the full sweep."
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"; echo "Not the first Saturday of the month (UTC): no sweep."
+          fi
+      - if: steps.due.outputs.go == 'true'
+        uses: actions/checkout@v7
+      - if: steps.due.outputs.go == 'true'
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Check out wl-xcon's main, with its history, inside the workspace
+      - if: steps.due.outputs.go == 'true'
+        name: Check out wl-xsavefile at the pin inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xsavefile
+          ref: ${{ env.WL_XSAVEFILE_PIN }}
+          path: wl-xsavefile
+      - if: steps.due.outputs.go == 'true'
+        name: Check out wl-xtasks's main inside the workspace
+        uses: actions/checkout@v7
+        with:
+          repository: westerberg-lab-be/wl-xtasks
+          ref: main
+          path: wl-xtasks
+      - if: steps.due.outputs.go == 'true'
+        name: Check out wl-xcon's main inside the workspace
         uses: actions/checkout@v7
         with:
           repository: westerberg-lab-be/wl-xcon
@@ -186,24 +257,19 @@ jobs:
           # The whole history: `tests/test_skeleton.py` reads the commit the mutation tools'
           # provenance lines name, which a depth-1 clone of a later `main` does not hold.
           fetch-depth: 0
-      - name: Check out wl-xtasks's main inside the workspace
+      - if: steps.due.outputs.go == 'true'
+        name: Check out wl-xgameover at the pin inside the workspace
         uses: actions/checkout@v7
         with:
-          repository: westerberg-lab-be/wl-xtasks
-          ref: main
-          path: wl-xtasks
-      - name: Check out wl-preproc's main inside the workspace, as wl-xcon's CI does
-        uses: actions/checkout@v7
-        with:
-          repository: westerberg-lab-be/wl-preproc
-          ref: main
-          path: wl-preproc
-      - name: Install wl-sync at wl-preproc's own pin
-        # No pin found fails the step: an unpinned wl-sync would be a moving contract.
+          repository: westerberg-lab-be/wl-xgameover
+          ref: ${{ env.WL_XGAMEOVER_PIN }}
+          path: wl-xgameover
+      - if: steps.due.outputs.go == 'true'
+        name: Install wl-sync at wl-xsavefile's own pin
         run: |
           req="$(python - <<'PY'
           import re, sys, tomllib
-          with open("wl-preproc/pyproject.toml", "rb") as f:
+          with open("wl-xsavefile/pyproject.toml", "rb") as f:
               project = tomllib.load(f)["project"]
           deps = list(project.get("dependencies", []))
           for extra in project.get("optional-dependencies", {}).values():
@@ -213,14 +279,17 @@ jobs:
                   print(dep.strip())
                   break
           else:
-              sys.exit("wl-preproc/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
+              sys.exit("wl-xsavefile/pyproject.toml declares no wl-sync pinned to a commit; refusing to install an unpinned wl-sync")
           PY
           )"
           pip install "$req"
-      - run: pip install -e ".[dev,test]"
-      - name: Mutation gate (every module)
+      - if: steps.due.outputs.go == 'true'
+        run: pip install -e ".[dev,test]"
+      - if: steps.due.outputs.go == 'true'
+        name: Mutation gate (every module)
         env:
-          WLXO_REQUIRE_XCON: "1"
-          WLXO_REQUIRE_XTASKS: "1"
-          WLXO_REQUIRE_PREPROC: "1"
-        run: python tools/mutation_gate.py --all
+          WLXLF_REQUIRE_XSAVEFILE: "1"
+          WLXLF_REQUIRE_XTASKS: "1"
+          WLXLF_REQUIRE_XCON: "1"
+          WLXLF_REQUIRE_XGAMEOVER: "1"
+        run: python tools/mutation_gate.py --all --shard "${{ matrix.part }}/6"

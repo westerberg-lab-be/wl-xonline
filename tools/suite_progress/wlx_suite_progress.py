@@ -37,13 +37,13 @@ without `WLX_SUITE_SELECT` nothing is deselected. Loading this anywhere else cha
 nothing.
 """
 
-# [wl-xonline] Provenance: copied from wl-xcon's `tools/suite_progress/wlx_suite_progress.py` at its
-# [wl-xonline] `main` commit 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xonline's T0).
-# [wl-xonline] Unchanged: `tools/mutate.py` loads it by this name. Nothing else differs:
-# [wl-xonline] `tests/test_skeleton.py` diffs this file against that commit's, with these lines set
-# [wl-xonline] aside. The comments' history (XC- items, CI runs, dates) and the `WLX_` variable
-# [wl-xonline] names are wl-xcon's, kept so the copy stays exact; a fix made there is not made here
-# [wl-xonline] unless it is copied.
+# [wl-xlivefeed] Provenance: copied from wl-xcon's `tools/suite_progress/wlx_suite_progress.py` at its
+# [wl-xlivefeed] `main` commit 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xonline's T0).
+# [wl-xlivefeed] Unchanged: `tools/mutate.py` loads it by this name. Nothing else differs:
+# [wl-xlivefeed] `tests/test_skeleton.py` diffs this file against that commit's, with these lines set
+# [wl-xlivefeed] aside. The comments' history (XC- items, CI runs, dates) and the `WLX_` variable
+# [wl-xlivefeed] names are wl-xcon's, kept so the copy stays exact; a fix made there is not made here
+# [wl-xlivefeed] unless it is copied.
 from __future__ import annotations
 
 import json

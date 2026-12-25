@@ -109,7 +109,7 @@ them here.
   - **wl-xcon** (worktree `.claude/worktrees/trial-stream`, later `.claude/worktrees/live-pane`):
     ```bash
     cd <worktree> && set -o pipefail && \
-    PY=/Users/jakewesterberg/GitHub/wl-xcon/.claude/worktrees/engine-a2/.superpowers/venv/bin/python && \
+    PY=<the tests' venv>/bin/python && \
     WLX_REQUIRE_PREPROC=1 WLX_REQUIRE_BROWSER=1 WLX_REQUIRE_XTASKS=1 PYTHONDONTWRITEBYTECODE=1 \
       $PY -m pytest -q -p no:cacheprovider -n auto 2>&1 | tee .superpowers/sdd/2026-12-06-wl-xonline/suite-T<N>.log && \
     python3 tools/welfare_diff.py <BASE> HEAD | tee .superpowers/sdd/2026-12-06-wl-xonline/welfare-T<N>.log && \
@@ -117,9 +117,9 @@ them here.
     ```
     `<BASE>` is the `main` commit the branch was cut from. Read the suite's last line: `N passed`, with nothing
     failed and nothing skipped that the `REQUIRE` variables cover.
-  - **wl-xonline** (`/Users/jakewesterberg/GitHub/wl-xonline`, branch `build-1` after T0):
+  - **wl-xonline** (`<checkouts>/wl-xonline`, branch `build-1` after T0):
     ```bash
-    cd /Users/jakewesterberg/GitHub/wl-xonline && set -o pipefail && \
+    cd <checkouts>/wl-xonline && set -o pipefail && \
     WLXO_REQUIRE_XCON=1 WLXO_REQUIRE_XTASKS=1 WLXO_REQUIRE_PREPROC=1 PYTHONDONTWRITEBYTECODE=1 \
       .venv/bin/python -m pytest -q -p no:cacheprovider 2>&1 | tee .superpowers/suite-T<N>.log && \
     git add <files> && git commit -F <msg>
@@ -191,6 +191,12 @@ Five conditions the spec implies that a person meets first, each pinned by a tes
    rebuilds the task's `TaskSlice` from every line seen and calls wl-xeval's single-block run. This recomputes
    rather than folding incrementally, so the live numbers are the offline function's output on the rows seen, by
    construction. Its cost is measured by `tools/measure_live.py` (T6) before anything is said about it.
+   **Amended 2026-12-06 (XO-009, the controller's ruling after T6's measurement):** a line only appends its row to
+   the task's rows, which are kept, never rebuilt per line. The blocks run on a refresh: at most once every
+   `--refresh` seconds (5 by default, a choice, unmeasured; wl.works pulls no oftener), for a task with
+   `every_trials` new lines or more, and once more on any line not yet run when the session ends (another
+   session's line, or the stream quiet for `--quiet-after`). A view is the offline function's output on the rows
+   seen at its last refresh.
 5. **The pane renders numbers only.** `wlx serve` fetches the views server-side. The page never loads markup, script
    or images from the live PC, and the CSP does not change. Figures (PNG) are for wl.works. The PI may change this at
    the look STOP.
@@ -330,7 +336,7 @@ export.
 ### Task 0: The repository, its skeleton, its registry entry, and the documents moved
 
 **Files:**
-- Create (`/Users/jakewesterberg/GitHub/wl-xonline`):
+- Create (`<checkouts>/wl-xonline`):
   - `pyproject.toml`, `LICENSE`, `README.md`, `CLAUDE.md`, `wl.yaml`;
   - `.github/workflows/ci.yml`, `.github/workflows/manifest.yml`;
   - `docs/CHECKPOINT.md`, `docs/backlog.md`, `docs/dependencies.md`, `docs/pitfalls.md`;
@@ -353,7 +359,7 @@ export.
 - [ ] **Step 1: Create the repository** (the PI, 2026-12-06: "Approve and create the repo"). Run
   `gh repo create westerberg-lab-be/wl-xonline --public --description "Each task's live analyses during a session:
   wl-xeval's blocks on the rig's trial stream, read-only" --clone=false && git clone
-  https://github.com/westerberg-lab-be/wl-xonline.git /Users/jakewesterberg/GitHub/wl-xonline`. Expected: an empty
+  https://github.com/westerberg-lab-be/wl-xonline.git <checkouts>/wl-xonline`. Expected: an empty
   clone on `main`.
 - [ ] **Step 2: Write the failing tests** in `tests/test_skeleton.py`:
   - `test_the_package_imports`: `wl_xonline.__version__ == "0.0.1"`.
@@ -884,7 +890,7 @@ the `when` markers and the `outcome_grid` entry.
   - `docs/CHECKPOINT.md`, rewritten in place.
 
 **Steps:**
-1. Run both measurement tools once more on the development machine (and on wh-dws0 if the PI wants it), and commit
+1. Run both measurement tools once more on the development machine (and on a Linux workstation of the lab if the PI wants it), and commit
    the results.
 2. Run the whole-build review: one fresh reviewer over the three diffs, wl-xcon `trial-stream` (if not yet merged),
    wl-xcon `live-pane` and wl-xonline `build-1`, with the spec and this plan. Fix the findings, and re-review the

@@ -1,0 +1,14 @@
+# The pop-out's live blocks, for the tests: the outcome grid live only, the behavior summary live
+# and after the session. Each block's settings are its defaults.
+format = 1
+task = "popout_search"
+title = "Pop-out search: live blocks for the tests"
+designed_by = ["builder"]
+
+[[blocks]]
+name = "outcome_grid"
+when = "online"
+
+[[blocks]]
+name = "behavior_summary"
+when = "both"

@@ -1,4 +1,4 @@
-# Working conventions — wl-xonline
+# Working conventions — wl-xlivefeed
 
 These conventions bind every session (human- or AI-driven) working in this repository. They are
 wl-xcon's (its `CLAUDE.md`), as they apply to a package that reads the rig's trial stream and only
@@ -17,10 +17,12 @@ shows what it computes.
   Nothing here sends anything to the rig, connects to its command (REP) or mark socket, or raises
   an alert. It never stops, changes or steers a session. A change that would make it do any of
   these is out of scope.
-- **Math lives in wl-xeval.** A live block is a wl-xeval block run on the live session. No module
+- **Math lives in wl-xgameover.** A live block is a wl-xgameover block run on the live session. No module
   here computes a statistic of its own: where online and offline compute the same thing, the
-  function lives once, in wl-xeval, so live and later numbers cannot quietly disagree. The plan's
-  T5 adds `test_no_math_here`, which holds every module here to it with the parser.
+  function lives once, in wl-xgameover, so live and later numbers cannot quietly disagree. `test_no_math_here`
+  holds every module here to it with the parser.
+- **What is unknown stays unknown.** Null, never 0 or a guess. A count that may lack a trial says so
+  (`partial`), and what is not the task's or the animal's own trial is in none of its counts.
 - **No timing claim without a measurement.** Never state a latency, a lag, "how live" a view is,
   or a cost for this package unless a script in `tools/` measured it and the result is committed
   under `docs/measurements/`. The views carry facts, not claims: the age of the last line on this
@@ -28,8 +30,8 @@ shows what it computes.
   never a performance claim. Literature numbers are cited with source and date.
 - **Sim first.** New functionality ships with a test on wl-xcon's simulated sessions, streamed as
   the rig streams them. Nothing merges with a red suite.
-- **Prove a test can fail.** `python3 tools/mutate.py --all wl_xonline/<module>.py` before
-  trusting a new check; CI gates on `tools/mutation_gate.py`. Every module in `wl_xonline/` is in
+- **Prove a test can fail.** `python3 tools/mutate.py --all wl_xlivefeed/<module>.py` before
+  trusting a new check; CI gates on `tools/mutation_gate.py`. Every module in `wl_xlivefeed/` is in
   the gate's `RETURNS`, or in `EXEMPT` with a reason, or the gate refuses to run. **Read the
   harness's output, not its exit code**: `N failed` is a test noticing; `N errors in 0.8s` is not.
   **A tool that reasons about code asks the parser** (`ast`), never a pattern. Never run the
@@ -41,7 +43,7 @@ shows what it computes.
   the project's own files and the date read (otherwise UNVERIFIED). Prefer boring, maintained
   libraries.
 - **Read the neighboring repository's source before specifying against it.** Not its README, not
-  its manifest. wl-xcon's trial stream and record, wl-xeval's blocks and wl-xtasks' declarations
+  its manifest. wl-xcon's trial stream and record, wl-xgameover's blocks and wl-xtasks' declarations
   are what this package is written against. pyzmq's and libzmq's behavior is cited from their own
   documentation with an as-of date, or marked UNVERIFIED.
 - **Registry over README for lifecycle.** A package's stage is what `wl-orchestrator/registry/`
@@ -146,8 +148,7 @@ holds the design and the reasoning.
 
 ## Branches
 T0 committed the skeleton to `main` on the PI's "Approve and create the repo" (2026-12-06). Later
-work builds on `build-1`, and `main` moves only on the PI's merge, by name, after review and clean
-CI.
+work builds on a branch, and goes to `main` once it is finished, reviewed and its CI is clean.
 
 ## Commit style
 Imperative subject line; the body explains why when it is not obvious. The history is part of the

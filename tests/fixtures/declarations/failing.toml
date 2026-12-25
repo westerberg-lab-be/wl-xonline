@@ -1,0 +1,13 @@
+# A block that raises, beside one that does not, over the test registry `tests/test_live.py` builds.
+format = 1
+task = "popout_search"
+title = "A failing block beside the outcome grid"
+designed_by = ["builder"]
+
+[[blocks]]
+name = "divides_by_zero"
+when = "both"
+
+[[blocks]]
+name = "outcome_grid"
+when = "online"

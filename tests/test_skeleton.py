@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RETIRED_NAVIES = ("#050c19", "#0d1b33", "rgb(5, 12, 25)", "rgb(13, 27, 51)")
 
 #: The folders whose text is checked. `.venv` and the neighboring checkouts are not ours.
-CHECKED = ("wl_xonline", "tests", "docs", "tools")
+CHECKED = ("wl_xlivefeed", "tests", "docs", "tools")
 
 #: Files that name the retired values only to forbid them: this test, and the plan, whose Global
 #: Constraints spell them out. Each by its path, so a new file is never exempt.
@@ -38,7 +38,7 @@ COPIED = {
 }
 
 #: Every line of a copy's provenance block starts with this; nothing else in a copy may.
-PROVENANCE = "# [wl-xonline] "
+PROVENANCE = "# [wl-xlivefeed] "
 COMMIT = re.compile(r"\b[0-9a-f]{40}\b")
 
 
@@ -53,13 +53,13 @@ def _text_files():
 
 
 def test_the_package_imports():
-    import wl_xonline
+    import wl_xlivefeed
 
-    assert wl_xonline.__version__ == "0.0.1"
+    assert wl_xlivefeed.__version__ == "0.0.1"
 
 
 def test_the_license_is_wl_xcons(xcon_root):
-    """The same Apache-2.0 text as wl-xcon's, wl-xtasks' and wl-xeval's, byte for byte."""
+    """The same Apache-2.0 text as wl-xcon's, wl-xtasks' and wl-xgameover's, byte for byte."""
     assert (ROOT / "LICENSE").read_bytes() == (xcon_root / "LICENSE").read_bytes()
 
 
@@ -75,7 +75,7 @@ def test_no_retired_navy_and_no_color_words():
     assert found == [], f"retired navies written: {found}"
 
     words = []
-    for path in sorted((ROOT / "wl_xonline").rglob("*.py")):
+    for path in sorted((ROOT / "wl_xlivefeed").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 if node.value.strip().lower() == "navy":
@@ -87,8 +87,9 @@ def test_the_manifest_names_this_package():
     import yaml
 
     manifest = yaml.safe_load((ROOT / "wl.yaml").read_text(encoding="utf-8"))
-    assert manifest["slug"] == "wl-xonline"
-    assert manifest["lifecycle"] == "scaffolded"
+    assert manifest["slug"] == "wl-xlivefeed"
+    assert manifest["lifecycle"] == "active"
+    assert manifest["remote"] == "https://github.com/westerberg-lab-be/wl-xlivefeed.git"
     assert manifest["visibility"] == "public"
     assert manifest["class"] == "application"
 
@@ -164,7 +165,7 @@ def test_the_mutation_tools_differ_from_wl_xcons_only_in_their_constants(xcon_ro
 
 
 def test_the_copied_constants_name_this_package():
-    """What the diff above allows to differ, it allows only so these can say `wl_xonline`."""
+    """What the diff above allows to differ, it allows only so these can say `wl_xlivefeed`."""
     values = {}
     for rel in ("tools/mutate.py", "tools/mutation_gate.py"):
         for node in ast.parse((ROOT / rel).read_text(encoding="utf-8")).body:
@@ -172,10 +173,43 @@ def test_the_copied_constants_name_this_package():
                 if node.targets[0].id in {"PACKAGE_DIR", "PACKAGE", "MAP_DIRS"}:
                     values[node.targets[0].id] = ast.literal_eval(node.value)
     assert values == {
-        "PACKAGE_DIR": "wl_xonline",
-        "MAP_DIRS": ("wl_xonline", "tests"),
-        "PACKAGE": "wl_xonline",
+        "PACKAGE_DIR": "wl_xlivefeed",
+        "MAP_DIRS": ("wl_xlivefeed", "tests"),
+        "PACKAGE": "wl_xlivefeed",
     }
     coverage = configparser.ConfigParser(interpolation=None)
     coverage.read(ROOT / "tools" / "suite_progress" / "coverage.ini", encoding="utf-8")
-    assert coverage["run"]["source"] == "wl_xonline"
+    assert coverage["run"]["source"] == "wl_xlivefeed"
+
+
+def test_wl_xgameover_is_pinned_at_one_commit_everywhere(xgameover_root):
+    """`pyproject.toml` installs wl-xgameover at a commit, `wl.yaml` records it as `pinned_at`, and CI
+    checks the same commit out for its session fixtures in every job: the tests read the fixtures of
+    the code they run. The checkout found here is at that commit too."""
+    import tomllib
+
+    import yaml
+
+    dependencies = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    pins = [match[1] for dependency in dependencies
+            if (match := re.fullmatch(r"wl-xgameover @ git\+https://github\.com/westerberg-lab-be/wl-xgameover\.git@"
+                                      r"([0-9a-f]{40})", dependency))]
+    assert len(pins) == 1, dependencies
+    (pin,) = pins
+    manifest = yaml.safe_load((ROOT / "wl.yaml").read_text(encoding="utf-8"))
+    assert [item.get("pinned_at") for item in manifest["requires"] if item["name"] == "wl-xgameover"] == [pin]
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    assert workflow["env"]["WL_XGAMEOVER_PIN"] == pin
+    theirs = yaml.safe_load((xgameover_root / "wl.yaml").read_text(encoding="utf-8"))
+    assert [workflow["env"]["WL_XSAVEFILE_PIN"]] == [
+        item["pinned_at"] for item in theirs["requires"] if item["name"] == "wl-xsavefile"]
+    for name, job in workflow["jobs"].items():
+        checkouts = {step["with"]["repository"].partition("/")[2]: step["with"]["ref"] for step in job["steps"]
+                     if "repository" in step.get("with", {})}
+        assert checkouts == {"wl-xgameover": "${{ env.WL_XGAMEOVER_PIN }}", "wl-xsavefile": "${{ env.WL_XSAVEFILE_PIN }}",
+                             "wl-xcon": "main", "wl-xtasks": "main"}, name
+        required = [step["env"] for step in job["steps"] if "WLXLF_REQUIRE_XCON" in step.get("env", {})]
+        assert required == [dict.fromkeys((f"WLXLF_REQUIRE_{which}" for which in (
+            "XSAVEFILE", "XTASKS", "XCON", "XGAMEOVER")), "1")], name
+    head = subprocess.run(["git", "-C", str(xgameover_root), "rev-parse", "HEAD"], capture_output=True, text=True)
+    assert head.stdout.strip() == pin, f"the wl-xgameover checkout at {xgameover_root} is at {head.stdout.strip()}, not {pin}"

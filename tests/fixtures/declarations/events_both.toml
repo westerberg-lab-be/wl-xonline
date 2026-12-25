@@ -1,0 +1,9 @@
+# A block needing the strobed events, marked to run live too, which wl-xgameover's check refuses.
+format = 1
+task = "popout_search"
+title = "Reaction times, live and after"
+designed_by = ["builder"]
+
+[[blocks]]
+name = "reaction_times"
+when = "both"

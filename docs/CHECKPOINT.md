@@ -1,38 +1,48 @@
-# CHECKPOINT — wl-xonline
+# CHECKPOINT — wl-xlivefeed
 
 Rewritten in place at the end of every session; what moved is in `git log`.
 
-## Where the build is (2026-12-06)
+## Where the build is (2026-12-25)
 
-**T0 of the plan is done: the repository exists and holds its skeleton.** The package `wl_xonline`
-imports and holds only `__version__ = "0.0.1"`. Created public under westerberg-lab-be on the PI's
-"Approve and create the repo" (2026-12-06) and registered in wl-orchestrator as `wl-xonline`,
-`scaffolded`.
+**Build 1 is done and ready to merge: T0 to T6 of the plan and T7's check 10.** The package was wl-xonline until
+2026-12-25: `wl_xlivefeed`, `wlxlf` and `WLXLF_` are the names now, the dated plan, spec, asks and measurements keep the
+old ones, and the backlog's IDs stay XO. The live PC is not bought (XO-001).
 
-- **The design** (approved by the PI, 2026-12-06):
-  `docs/superpowers/specs/2026-12-06-wl-xonline-design.md`.
-- **The plan**: `docs/superpowers/plans/2026-12-06-wl-xonline.md`, executed subagent-driven, one
-  builder a task and one review for the whole build. Both moved here from wl-xcon's
-  `base-analyses` branch at T0.
-- **The tests**: `tests/test_skeleton.py` (the package imports, the license is wl-xcon's, no
-  retired navy or color word, the manifest names this package, and the mutation tools differ from
-  wl-xcon's only in the constants that name the package) and `tests/test_backlog.py` (wl-xcon's,
-  with `XO-` IDs). `tests/conftest.py` finds the wl-xcon, wl-xtasks and wl-preproc checkouts, puts
-  wl-xcon and wl-preproc on `sys.path`, and gives every later task `xcon_root`, `xtasks_root` and
-  `preproc_root`.
-- **CI** (`.github/workflows/ci.yml`): pytest on 3.13 only with all three checkouts required,
-  the mutation gate on changed modules each push, the full sweep nightly.
-  `.github/workflows/manifest.yml` runs `wl-check` at wl-manifest's pinned commit.
-- **`wl.yaml` has no `runs_on`**: the live-analysis PC has no machine class in wl-stack yet
-  (XO-001). It consumes `trial-stream`, which no package publishes until wl-xcon's T3 lands, so
-  `wlo validate` warns V014 until then.
+- **The design** (approved by the PI 2026-12-06): `docs/superpowers/specs/2026-12-06-wl-xonline-design.md`. **The
+  plan**: `docs/superpowers/plans/2026-12-06-wl-xonline.md`. Each module's docstring says what it does and why.
+- **What runs**: `wlxlf run` (`cli.py`: receive, analyze and serve, three threads), `wlxlf check` (`gate.py`, check 10
+  of the integration gate, which passes on wl-xtasks' own pop-out declaration), `wlxlf schemas export`.
+- **What it reads**: wl-xcon's trial stream (`stream.py`), each line through `tracker.py` (what was missed, repeated or
+  restarted, as labels) into `live.py`, which keeps each animal's tasks as rows wl-xgameover's `run_block` reads
+  (`lines.py`). wl-xgameover is pinned at `bdf35eb5`; the suite runs against wl-xcon's `main`, and was run against its
+  `after-calibration` branch (1c7f7111) too.
+- **What it serves**: `httpd.py`, read-only behind a bearer token: `GET /views` (`views.py`,
+  `docs/schemas/views.json`), each figure, `GET /health`. What wl.works must know of the fields is in
+  `docs/pending-wl-works-amendments.md`. Samples: `docs/fixtures/`, made by `tools/sample_views.py`.
+- **What is unknown is said**: a view is `partial` when a trial may not have been seen; a trial the rig gave no outcome
+  has none; `rig_rt_s` is the rig's estimate or null; the eye calibration's dots, and a trial another animal ended, are
+  apart from the task's trials; another animal's trials are never counted under the first's name (`docs/pitfalls.md`
+  P8, P9).
+- **What is long is shortened, never refused**: a label names 50 trials and counts all; views over their bound leave out
+  the longest parts and say which (`views.fit`, `left_out`). A line received twice counts once (`tracker.py`).
+- **What it cannot see**: lines lost after the last one received; rewards given from the console and changes made there,
+  which the stream does not carry (so a live total of fluid is unknown); a trial number the rig wrote twice counts
+  twice, as it does offline.
+- **Measured** on a development Mac on 2026-12-06 only (`docs/measurements/dev-machine/`), before the views held
+  `recent`.
+
+**Running the suite.** The neighbors' working checkouts move. Point `WLXLF_XGAMEOVER` at a checkout of the pin, installed
+or first on `PYTHONPATH`.
 
 ## What is next
 
-T1 (the asks of wl-xeval and wl.works, documents only), then T2 and T3 on wl-xcon's `trial-stream` branch, and
-T4 onward here on `build-1`. `main` moves only on the PI's merge, by name, after the whole-build
-review and clean CI.
+1. CI on this branch, every job read to its end; then the merge.
+2. Right after the merge, the GitHub repository is renamed to `wl-xlivefeed`, and wl-orchestrator's registry follows
+   with the new slug and remote and `active` (XO-010).
+3. wl.works is told of the fields (`docs/pending-wl-works-amendments.md`), and wl-xcon of the names: its documents and
+   its integration gate say `wl-xonline` and `wlxo`.
+4. T8, the console's live pane (wl-xcon), and T9.
 
 ## Open with the PI
 
-Nothing from T0. The plan's "STOP points for the PI" section lists where the build stops for him.
+Nothing.
