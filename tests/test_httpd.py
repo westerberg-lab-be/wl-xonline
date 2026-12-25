@@ -372,3 +372,14 @@ def test_twenty_thousand_trials_of_several_tasks_are_always_served(served, xgame
     assert (late["count"], len(late["trials"]), late["trials_left_out"]) == (9_000, 50, 8_950)
     assert json.loads(_ask(server, "GET", "/health", GOOD)[2])["verdict"] == "ok"
     print(f"\n/views over {sum(sent.values())} trials: {len(body)} bytes")
+
+
+def test_views_over_their_bound_are_served_shortened_and_health_stays_ok(served, monkeypatch):
+    server, state, _ = served()
+    size = len(views.dump(state["views"]))
+    monkeypatch.setattr(views, "VIEWS_MAX_BYTES", size - 1)
+    status, _, body = _ask(server, "GET", "/views", GOOD)
+    answer = json.loads(body)
+    assert status == 200 and len(body) < size
+    assert answer["left_out"] and answer["session"]["id"] == state["views"].session.id
+    assert json.loads(_ask(server, "GET", "/health", GOOD)[2])["verdict"] == "ok"

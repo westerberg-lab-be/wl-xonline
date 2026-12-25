@@ -545,6 +545,8 @@ def test_a_line_that_comes_late_is_taken_once(frame):
     accepted = _feed(tracker, [frame(2, seq=1), frame(6, seq=5), late, late, frame(5, seq=4), before, before])
     assert [None if a is None else a.line["trial_number"] for a in accepted] == [2, 6, 4, None, 5, 1, None]
     assert tracker.partial(S1) is True
+    assert tracker.see(frame(7, seq=6)) is not None
+    assert _one(tracker, "dropped").count == 3  # after line 6, not after the late one: no new gap
 
 
 def test_what_is_remembered_of_the_lines_seen_stays_small(frame, monkeypatch):
