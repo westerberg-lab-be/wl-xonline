@@ -14,7 +14,7 @@ old ones, and the backlog's IDs stay XO. The live PC is not bought (XO-001).
   of the integration gate, which passes on wl-xtasks' own pop-out declaration), `wlxlf schemas export`.
 - **What it reads**: wl-xcon's trial stream (`stream.py`), each line through `tracker.py` (what was missed, repeated or
   restarted, as labels) into `live.py`, which keeps each animal's tasks as rows wl-xgameover's `run_block` reads
-  (`lines.py`). wl-xgameover is pinned at ``; the suite runs against wl-xcon's `main`, and was run against its
+  (`lines.py`). wl-xgameover is pinned at `bc3eaba0`; the suite runs against wl-xcon's `main`, and was run against its
   `after-calibration` branch (1c7f7111) too.
 - **What it serves**: `httpd.py`, read-only behind a bearer token: `GET /views` (`views.py`,
   `docs/schemas/views.json`), each figure, `GET /health`. What wl.works must know of the fields is in
