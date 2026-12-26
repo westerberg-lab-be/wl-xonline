@@ -27,9 +27,10 @@ disk is neutered.
 `tools/mutate.py`, `tools/mutation_gate.py` and `tools/suite_progress/` are wl-xcon's, copied at
 the commit their provenance lines name. A copy edited here beyond the constants that name the
 package stops being the tool wl-xcon's history vouches for, and a fix made in wl-xcon does not
-arrive here by itself. A function taken from a later wl-xcon alone is named in that test's `CARRIED`,
-and its code held to wl-xcon's at the commit `wl.yaml`'s `forked_from` names. `tests/test_skeleton.py` diffs each copy against wl-xcon's file at that
-commit, so the first fails the suite; a refresh is a new copy, with its provenance moved to the
+arrive here by itself. A function taken from a later wl-xcon alone is named in `CARRIED` in
+`tests/test_skeleton.py`, and its code held to wl-xcon's at the commit `wl.yaml`'s `forked_from` names.
+`tests/test_skeleton.py` diffs each copy against wl-xcon's file at the copy's own commit, so the first
+fails the suite; a refresh is a new copy, with its provenance moved to the
 new commit, in one commit. wl-xcon's CI checkout must keep its history (`fetch-depth: 0`), or the
 test cannot read the commit.
 

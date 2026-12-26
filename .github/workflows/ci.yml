@@ -38,9 +38,9 @@ on:
 
 env:
   # The wl-xgameover commit `pyproject.toml` and `wl.yaml` pin.
-  WL_XGAMEOVER_PIN: bdf35eb5ae59acf348e53780e42eb18bc7218e20
+  WL_XGAMEOVER_PIN: 839ac2fb064f08c3ef910d441c9f2a83094cf41e
   # The wl-xsavefile commit that wl-xgameover's `wl.yaml` pins at that commit.
-  WL_XSAVEFILE_PIN: 8d26465b488ee5b92b21abc799f7d3a5f17ce042
+  WL_XSAVEFILE_PIN: c178b14427961094af4becd75bd733714744fa8e
   # The pydantic whose JSON Schema writer `docs/schemas` was exported with. Another may order or name
   # the same schema's parts otherwise, and a release of it must not fail this check on its own.
   SCHEMA_PYDANTIC: "2.14.4"

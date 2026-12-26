@@ -17,7 +17,7 @@ dependencies = [
     # The live blocks are wl-xgameover's own (its blocks, `runner.run_block`, `SessionView`, the
     # report's models), so the math lives once. Pinned to a commit on its `main`. numpy and
     # matplotlib come with it.
-    "wl-xgameover @ git+https://github.com/westerberg-lab-be/wl-xgameover.git@bdf35eb5ae59acf348e53780e42eb18bc7218e20",
+    "wl-xgameover @ git+https://github.com/westerberg-lab-be/wl-xgameover.git@839ac2fb064f08c3ef910d441c9f2a83094cf41e",
     # The views' models (`wl_xlivefeed/views.py`); wl-xgameover's report models are pydantic 2 too.
     "pydantic>=2",
 ]
