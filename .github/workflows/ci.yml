@@ -38,9 +38,9 @@ on:
 
 env:
   # The wl-xgameover commit `pyproject.toml` and `wl.yaml` pin.
-  WL_XGAMEOVER_PIN: bdf35eb5ae59acf348e53780e42eb18bc7218e20
+  WL_XGAMEOVER_PIN: bc3eaba0b822df6d0a38f0f07ad9bbe8143abfcf
   # The wl-xsavefile commit that wl-xgameover's `wl.yaml` pins at that commit.
-  WL_XSAVEFILE_PIN: 8d26465b488ee5b92b21abc799f7d3a5f17ce042
+  WL_XSAVEFILE_PIN: c178b14427961094af4becd75bd733714744fa8e
   # The pydantic whose JSON Schema writer `docs/schemas` was exported with. Another may order or name
   # the same schema's parts otherwise, and a release of it must not fail this check on its own.
   SCHEMA_PYDANTIC: "2.14.4"
@@ -120,13 +120,48 @@ jobs:
           WLXLF_REQUIRE_XCON: "1"
           WLXLF_REQUIRE_XGAMEOVER: "1"
 
+  mutation-base:
+    # What this push's mutation check sweeps, decided once, so that every part cuts one list, a part
+    # run again too: what changed since the last commit whose own check passed
+    # (`tools/judged_base.py`), not since the push before, whose check may have failed (XO-012).
+    # **Where that can't be told, every module**: no judged commit found, or any error. A pull
+    # request is judged whole, against the branch it would join. `actions: read` is for the look-up.
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      select: ${{ steps.base.outputs.select }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The look-up walks this commit's whole history.
+          fetch-depth: 0
+      - name: Find the last commit whose mutation check passed
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          select="--all"
+          if [ -n "$BASE_REF" ]; then
+            select="--changed-only --base origin/$BASE_REF"
+          elif base="$(python3 tools/judged_base.py "$REPOSITORY")" && [[ "$base" =~ ^[0-9a-f]{40}$ ]]; then
+            select="--changed-only --base $base"
+          fi
+          echo "This check sweeps: $select"
+          echo "select=$select" >> "$GITHUB_OUTPUT"
+
   mutation:
     # A green suite proves the tests pass; this proves they can fail. Every function of each
-    # module this push changed (or whose own test file it changed) is neutered in turn, and the
-    # job fails if any survives. The gate refuses to run at all while a module in `wl_xlivefeed/`
+    # module changed since the last commit whose check passed (or whose own test file was) is
+    # neutered in turn, and the job fails if any survives. The gate refuses to run at all while a module in `wl_xlivefeed/`
     # is in neither RETURNS nor EXEMPT. Read its output, not its exit code.
     # In 6 parts side by side, each a near-equal run of the changed modules' functions (`--shard`):
     # GitHub ends a job after six hours, and one job took close to three for wl-xgameover's build.
+    needs: mutation-base
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
@@ -136,7 +171,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The gate diffs against the previous commit or the PR base.
+          # The gate diffs against the last judged commit or the PR base.
           fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
@@ -193,18 +228,9 @@ jobs:
           WLXLF_REQUIRE_XTASKS: "1"
           WLXLF_REQUIRE_XCON: "1"
           WLXLF_REQUIRE_XGAMEOVER: "1"
-        # A new branch's first push carries an all-zero `before`, and a force-push one no longer in
-        # history; the gate will not guess, so it is handed `origin/main` instead.
-        run: |
-          if [ -n "${{ github.base_ref }}" ]; then
-            base="origin/${{ github.base_ref }}"
-          else
-            base="${{ github.event.before }}"
-            if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-              base="origin/main"
-            fi
-          fi
-          python tools/mutation_gate.py --changed-only --base "$base" --shard "${{ matrix.part }}/6"
+          SELECT: ${{ needs.mutation-base.outputs.select }}
+        # `$SELECT` is several arguments, so it is not quoted; an empty one fails the step.
+        run: python tools/mutation_gate.py ${SELECT:?} --shard "${{ matrix.part }}/6"
 
   mutation-full:
     # Every module in RETURNS, on the first Saturday of the month (UTC, by the day the run starts) and
@@ -293,3 +319,18 @@ jobs:
           WLXLF_REQUIRE_XCON: "1"
           WLXLF_REQUIRE_XGAMEOVER: "1"
         run: python tools/mutation_gate.py --all --shard "${{ matrix.part }}/6"
+
+  mutation-judged:
+    # Its name says which commit the check passed on, for the pushes after it (`mutation-base`,
+    # `tools/judged_base.py`). Only when every part succeeded: a push's sweep, or the full one asked
+    # for by hand. Not a scheduled run, whose parts succeed with nothing swept on most nights.
+    needs: [mutation, mutation-full]
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'push' && needs.mutation.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && needs.mutation-full.result == 'success'))
+    name: mutation-judged-${{ github.sha }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Say what passed
+        run: echo "The mutation check passed on ${{ github.sha }}, and on the modules changed before it."

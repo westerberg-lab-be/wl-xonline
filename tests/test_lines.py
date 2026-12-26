@@ -28,7 +28,7 @@ from wl_xlivefeed.tracker import Tracker
 #: The columns the live row and wl-xgameover's rig-record row share, compared value by value. Only
 #: `start_s` and `stop_s` are left out: the line carries no trial times (they are NaN live).
 SHARED = ("trial_id", "run_number", "block_id", "block_type", "outcome", "rig_outcome", "trial_kind", "stepped",
-          "condition", "fluid_ml", "shaping", "eased", "interlude", "trial_number", "target_place", "target_direction_deg",
+          "condition", "fluid_ml", "shaping", "eased", "rig_rt_s", "interlude", "trial_number", "target_place", "target_direction_deg",
           "target_eccentricity_deg", "set_size")
 
 
@@ -87,6 +87,16 @@ def test_the_live_rows_equal_wl_xgameovers_rig_record_rows(xgameover_sessions, x
             assert all(_same(a, b) for a, b in zip(live_trials[column], offline_trials[column], strict=True)), (
                 name, column)
         assert live.conditions == offline.conditions, name
+
+
+def test_the_rigs_reaction_time_is_the_same_live_and_later(xsavefile_root):
+    """wl-xcon's token sample, 23 trials whose lines say `rig_rt_s` where the trial had one: the same
+    column from each reader."""
+    folder = xsavefile_root / "docs" / "fixtures" / "nwb" / "v7" / "tokens" / "inputs"
+    rows = [trial_row(line, run_number=run_number(line)) for line in _lines(folder)]
+    held = [row["rig_rt_s"] for row in rows]
+    assert len(held) == 23 and 0 < held.count(None) < 23
+    assert held == [plain(value) for value in _offline(folder).trials["rig_rt_s"]]
 
 
 def test_the_live_view_is_a_live_streams():

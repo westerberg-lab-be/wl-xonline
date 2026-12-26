@@ -27,8 +27,10 @@ disk is neutered.
 `tools/mutate.py`, `tools/mutation_gate.py` and `tools/suite_progress/` are wl-xcon's, copied at
 the commit their provenance lines name. A copy edited here beyond the constants that name the
 package stops being the tool wl-xcon's history vouches for, and a fix made in wl-xcon does not
-arrive here by itself. `tests/test_skeleton.py` diffs each copy against wl-xcon's file at that
-commit, so the first fails the suite; a refresh is a new copy, with its provenance moved to the
+arrive here by itself. A function taken from a later wl-xcon alone is named in `CARRIED` in
+`tests/test_skeleton.py`, and its code held to wl-xcon's at the commit `wl.yaml`'s `forked_from` names.
+`tests/test_skeleton.py` diffs each copy against wl-xcon's file at the copy's own commit, so the first
+fails the suite; a refresh is a new copy, with its provenance moved to the
 new commit, in one commit. wl-xcon's CI checkout must keep its history (`fetch-depth: 0`), or the
 test cannot read the commit.
 
@@ -66,7 +68,7 @@ move it, export again with the new one and commit both in one commit.
 ## P8. A line of the stream is not always a trial of its task
 
 Until 2026-12-25 every line was counted under the task its envelope names. Three kinds are not that
-(wl-xcon's `docs/pending-wl-xonline-amendments.md`): the eye calibration's dots shown again partway come
+(wl-xcon's `docs/pending-wl-xlivefeed-amendments.md`): the eye calibration's dots shown again partway come
 under the calibration's name, in the interrupted run, with their own places in the run all 0; a trial
 that ended `animal_changed` is no animal's; and a session's lines may name another animal. Each gave
 numbers that looked right. A new key or outcome in wl-xcon's record is read against `lines.counted`
@@ -77,3 +79,12 @@ and `LiveRunner.add` before it is let through.
 A block's `needs` say which data it reads, not that a live answer makes sense: `history` needs the
 trials alone, ran live, and said every session was the animal's first. `live.not_live` is the list of
 what cannot run here; read a new block's docstring against it when the pin moves.
+
+## P10. A check of "what changed since the last push" forgets a push whose check failed
+
+Until 2026-12-25 a push's mutation check swept what changed since the push before it
+(`github.event.before`). When that push's check had failed or was canceled, the next push passed over
+its changes and went green (XO-012; found in wl-xgameover as XE-022, its P11). It sweeps now from the
+last commit whose own check passed, which the job `mutation-judged-<commit>` names
+(`tools/judged_base.py`), and every module where there is none or it can't be told. The base is found
+once a run, in a job of its own: parts that each looked it up could cut two different lists.

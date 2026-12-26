@@ -53,7 +53,7 @@ third_party:
 
 requires:
   - name: wl-xgameover
-    pinned_at: bdf35eb5ae59acf348e53780e42eb18bc7218e20
+    pinned_at: bc3eaba0b822df6d0a38f0f07ad9bbe8143abfcf
     for: the live blocks, its session model and its report's models
     why: >-
       A live block is wl-xgameover's own block, run by its own runner on the
@@ -116,7 +116,7 @@ tools:
     forked_from:
       package: wl-xcon
       at: tools/mutate.py
-      commit: 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8
+      commit: 134c6cc4df492e4619db8641059ab8b5a3c09903
 
   - name: mutation-gate
     at: tools/mutation_gate.py
@@ -127,7 +127,7 @@ tools:
     forked_from:
       package: wl-xcon
       at: tools/mutation_gate.py
-      commit: 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8
+      commit: 134c6cc4df492e4619db8641059ab8b5a3c09903
 
   - name: suite-progress
     at: tools/suite_progress/
@@ -138,4 +138,16 @@ tools:
     forked_from:
       package: wl-xcon
       at: tools/suite_progress/
-      commit: 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8
+      commit: 134c6cc4df492e4619db8641059ab8b5a3c09903
+
+  - name: judged-base
+    at: tools/judged_base.py
+    topics: [testing, mutation, ci]
+    what: >-
+      Prints the last commit whose mutation check passed, which CI sweeps a
+      push from, so a failed push's changes are swept with the next one. A
+      byte copy of wl-xgameover's.
+    forked_from:
+      package: wl-xgameover
+      at: tools/judged_base.py
+      commit: 9955b93bbeb8dc98a15912c4812e6a1bd33bbfd4

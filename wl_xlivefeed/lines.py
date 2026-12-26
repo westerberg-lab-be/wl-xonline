@@ -6,7 +6,7 @@ number differ from the later one is its input. Each row here is the row wl-xgame
 reader (`wl_xgameover.preproc.read_rig_session`, through wl-xsavefile's `events.rigtrials`) builds from
 the same line, column for column: `tests/test_lines.py` holds the two equal on every session
 wl-xgameover's tests copy. The line is read the way wl-xsavefile reads it (`events/rigfields.py`, read
-at its `8d26465b`): `outcome`, `block` and `condition` as text whatever they hold (a null block or
+at its `c178b144`): `outcome`, `block` and `condition` as text whatever they hold (a null block or
 condition is ""), and every other field read as none when it holds the wrong kind, never refused for
 it. wl-xsavefile is not imported:
 it is no dependency of the live PC, and wl-xgameover's own readers import it only when called.
@@ -28,8 +28,10 @@ it is no dependency of the live PC, and wl-xgameover's own readers import it onl
   (`session.strobed`). wl-xsavefile's reader would give the text "None", which reads as an outcome
   nobody gave. wl-xcon writes no such line (a trial it cut is `hang`).
 
-**Two keys are optional** (`OPTIONAL`), as wl-xsavefile reads them: a line without `eased` was not
-eased, and one without `interlude` is no eye-calibration dot shown again partway through a run.
+**Some keys are optional** (`OPTIONAL`), as wl-xsavefile reads them: a line without `eased` was not
+eased, one without `interlude` is no eye-calibration dot shown again partway through a run, and one
+without `rig_rt_s` is a trial with no reaction time of the rig's. No line says which program ran the
+run, so the live runs' `software` is missing.
 
 **A line missing a key read here (`USED`) is unreadable**, named by the key (`Unreadable`), and
 never guessed. A key not read here is ignored, whatever it holds.
@@ -176,6 +178,7 @@ def trial_row(line: dict, *, run_number: int) -> dict:
         "trial_kind": _text(line["trial_kind"]), "stepped": -1 if stepped is None else int(stepped),
         "condition": _name(line["condition"]), "fluid_ml": _number(line["fluid_ml"]),
         "shaping": _text(line["shaping"]), "eased": _eased(line.get("eased")),
+        "rig_rt_s": _number(line.get("rig_rt_s")),
         INTERLUDE: _text(line.get("interlude")), "trial_number": line["trial_number"],
         **_array(line["stimuli"]),
         "params": line["params"],

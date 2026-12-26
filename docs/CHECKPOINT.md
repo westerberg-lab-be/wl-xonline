@@ -14,7 +14,7 @@ old ones, and the backlog's IDs stay XO. The live PC is not bought (XO-001).
   of the integration gate, which passes on wl-xtasks' own pop-out declaration), `wlxlf schemas export`.
 - **What it reads**: wl-xcon's trial stream (`stream.py`), each line through `tracker.py` (what was missed, repeated or
   restarted, as labels) into `live.py`, which keeps each animal's tasks as rows wl-xgameover's `run_block` reads
-  (`lines.py`). wl-xgameover is pinned at `bdf35eb5`; the suite runs against wl-xcon's `main`, and was run against its
+  (`lines.py`). wl-xgameover is pinned at `bc3eaba0`; the suite runs against wl-xcon's `main`, and was run against its
   `after-calibration` branch (1c7f7111) too.
 - **What it serves**: `httpd.py`, read-only behind a bearer token: `GET /views` (`views.py`,
   `docs/schemas/views.json`), each figure, `GET /health`. What wl.works must know of the fields is in
@@ -30,13 +30,15 @@ old ones, and the backlog's IDs stay XO. The live PC is not bought (XO-001).
   twice, as it does offline.
 - **Measured** on a development Mac on 2026-12-06 only (`docs/measurements/dev-machine/`), before the views held
   `recent`.
+- **CI's mutation check sweeps from the last commit whose own check passed** (`tools/judged_base.py`, `docs/pitfalls.md`
+  P10), and every module where there is none, so the first push after 2026-12-25 sweeps all.
 
 **Running the suite.** The neighbors' working checkouts move. Point `WLXLF_XGAMEOVER` at a checkout of the pin, installed
 or first on `PYTHONPATH`.
 
 ## What is next
 
-1. The branch `figure-owner` (a figure's answer says whose it is): its review and CI, then the merge.
+1. The branch `layout-7`: its review and CI, after wl-xgameover's branch of that name is on GitHub, then the merge.
 2. wl-orchestrator's registry follows the rename with the new slug and remote and `active` (XO-010).
 3. wl.works is told of the fields and of a figure's two headers (`docs/pending-wl-works-amendments.md`), and wl-xcon of
    the names: its documents and its integration gate said `wl-xonline` and `wlxo` on 2026-12-25.

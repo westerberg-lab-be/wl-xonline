@@ -75,6 +75,13 @@ from pathlib import Path
 # [wl-xlivefeed] 7b70ab8e4f5cb9c4a6b93ec576e93620de5a58c8 (2026-12-06, wl-xlivefeed's T0). Changed:
 # [wl-xlivefeed] `PACKAGE` is `wl_xlivefeed`; `RETURNS` names wl_xlivefeed's own modules (from Task 4)
 # [wl-xlivefeed] and `EXEMPT` only `__init__`, since `undeclared()` refuses an unlisted module.
+# [wl-xlivefeed] `select` and `changed_files` are wl-xcon's of a later commit, the one `wl.yaml`'s
+# [wl-xlivefeed] `forked_from` names (2026-12-25): a moved file is named by both its paths (a test file
+# [wl-xlivefeed] moved away from its module had left the module unswept, and the gate passed), and every
+# [wl-xlivefeed] shared file not escalated on is named. Not taken from that commit: cutting a changed
+# [wl-xlivefeed] module to its changed functions (`narrow`), since a change outside every function would
+# [wl-xlivefeed] then sweep nothing until the monthly sweep; and maps shared between jobs, which only
+# [wl-xlivefeed] save time. Where a line here says "nightly", this repository's full sweep is monthly.
 # [wl-xlivefeed] Nothing else differs: `tests/test_skeleton.py` diffs this file against that commit's,
 # [wl-xlivefeed] with these lines set aside. The comments' history (XC- items, CI runs, dates) and the
 # [wl-xlivefeed] `WLX_` variable names are wl-xcon's, kept so the copy stays exact; a fix made there
@@ -146,18 +153,17 @@ def undeclared() -> set[str]:
 def select(changed: list[str], *, changed_only: bool = False) -> tuple[list[str], str]:
     """(modules to mutate, why). Pure, so the reasoning is testable.
 
-    `changed_only=True` is what `--changed-only` passes -- a push or pull request.
-    A full sweep is now roughly six hours (2026-09-27; see docs/CHECKPOINT.md's CI
-    row), so a push runs only what its own diff can have affected and **never
-    escalates at all** (the controller's ruling, 2026-09-27, on the PI's intent:
-    "the full check nightly only"); the sharded nightly `--all` sweep covers every
+    `changed_only=True` is what `--changed-only` passes -- a push, a pull request, or a
+    branch's sweep before its merge (since 2026-12-24). Each runs only what its own diff can
+    have affected and **never escalates at all** (the controller's ruling, 2026-09-27; the
+    PI, 2026-12-24, "Only changes, full monthly"); the monthly `--all` sweep covers every
     escalation case instead.
 
     There are exactly two ways below that this function would otherwise escalate
     to every module -- a GLOBAL path, and a `tasks/` path, since reference tasks
     are inputs to many tests just as a GLOBAL file changes what every test sees --
     and `changed_only` is checked in both, not in one and forgotten in the other.
-    Each says, when it would have escalated, that it did not and that the nightly
+    The reason names each such file, and says that it did not escalate and that the monthly
     sweep covers it, so the log does not read like a full check that happened to
     select nothing. **Not escalating adds nothing; it never removes anything**: the
     modules the change touched directly, and their own test files, are still swept
@@ -174,20 +180,17 @@ def select(changed: list[str], *, changed_only: bool = False) -> tuple[list[str]
     # (fix of 2026-09-28; until then a shared path returned an empty selection early,
     # so a push touching `conftest.py` and `serve.py` swept neither).
     not_escalated = ""
-    if any(path in GLOBAL for path in changed):
-        hit = next(path for path in changed if path in GLOBAL)
-        if not changed_only:
-            return sorted(RETURNS), f"{hit} changed; it alters what every test sees"
-        not_escalated = (
-            f"{hit} changed; --changed-only does not escalate on it -- "
-            f"the nightly full sweep covers it"
-        )
-    elif any(path.startswith("tasks/") for path in changed):
-        if not changed_only:
+    shared = [path for path in changed if path in GLOBAL]
+    tasks = [path for path in changed if path.startswith("tasks/")]
+    if not changed_only:
+        if shared:
+            return sorted(RETURNS), f"{shared[0]} changed; it alters what every test sees"
+        if tasks:
             return sorted(RETURNS), "tasks/ changed; reference tasks are inputs to many tests"
+    elif shared or tasks:
         not_escalated = (
-            "tasks/ changed; --changed-only does not escalate on it -- "
-            "the nightly full sweep covers it"
+            f"{', '.join(shared + tasks)} changed; --changed-only does not escalate on it -- "
+            f"the monthly full sweep covers it"
         )
 
     chosen: set[str] = set()
@@ -199,7 +202,7 @@ def select(changed: list[str], *, changed_only: bool = False) -> tuple[list[str]
         elif path.startswith("tests/test_") and path.endswith(".py"):
             # `tests/test_gaze.py` covers `wl_xcon/gaze.py`. A test file with
             # no module of that name -- `test_reference_tasks.py` -- selects nothing,
-            # and the nightly is what covers the gap that leaves.
+            # and the monthly full sweep is what covers the gap that leaves.
             stem = Path(path).stem[len("test_") :]
             if stem in RETURNS:
                 chosen.add(stem)
@@ -374,11 +377,16 @@ def parse_shard(value: str) -> tuple[int, int]:
 
 
 def changed_files(base: str | None) -> list[str] | None:
-    """Paths changed since `base`, or `None` when that cannot be determined."""
+    """Paths changed since `base`, or `None` when that cannot be determined.
+
+    **Both paths of a moved file** (`--no-renames`, since 2026-12-07; the review's Minor 4).
+    With git's default rename detection a moved file lists only its new path, so a test
+    file moved from `test_a.py` to `test_b.py` left module `a` unselected. Read without it,
+    a move is the old path deleted and the new one added, and each selects its module."""
     if not base or set(base) == {"0"}:
         return None
     result = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...HEAD"],
+        ["git", "diff", "--name-only", "--no-renames", f"{base}...HEAD"],
         cwd=ROOT, capture_output=True, text=True,
     )
     if result.returncode != 0:
