@@ -37,6 +37,10 @@ COPIED = {
     "tools/suite_progress/coverage.ini": {"source"},
 }
 
+#: The functions of a copy taken from a later wl-xcon than the rest of it: their code is wl-xcon's at
+#: the commit `wl.yaml`'s `forked_from` names, the one the copy was last reconciled with.
+CARRIED = {"tools/mutation_gate.py": ("select", "changed_files")}
+
 #: Every line of a copy's provenance block starts with this; nothing else in a copy may.
 PROVENANCE = "# [wl-xlivefeed] "
 COMMIT = re.compile(r"\b[0-9a-f]{40}\b")
@@ -132,29 +136,59 @@ def _spans(rel: str, text: str, names: set[str]) -> tuple[set[int], set[str]]:
     return lines, found
 
 
+def _show(xcon_root: Path, commit: str, rel: str) -> str:
+    """wl-xcon's `rel` at `commit`."""
+    shown = subprocess.run(["git", "-C", str(xcon_root), "show", f"{commit}:{rel}"], capture_output=True, text=True)
+    assert shown.returncode == 0, (
+        f"{rel}: wl-xcon's checkout at {xcon_root} cannot show {commit}:{rel} "
+        f"(a shallow clone? CI checks wl-xcon out with its history): {shown.stderr.strip()}"
+    )
+    return shown.stdout
+
+
+def _function(text: str, name: str) -> tuple[set[int], str]:
+    """The 0-based line numbers of the module's function `name`, and its code as the parser reads it,
+    its docstring aside."""
+    (node,) = [node for node in ast.parse(text).body if isinstance(node, ast.FunctionDef) and node.name == name]
+    lines = set(range(node.lineno - 1, node.end_lineno))
+    if ast.get_docstring(node) is not None:
+        node.body = node.body[1:]
+    return lines, ast.dump(node)
+
+
+def test_the_carried_functions_are_wl_xcons_at_the_commit_reconciled_with(xcon_root):
+    import yaml
+
+    tools = yaml.safe_load((ROOT / "wl.yaml").read_text(encoding="utf-8"))["tools"]
+    reconciled = {tool["at"]: tool["forked_from"]["commit"] for tool in tools
+                  if tool.get("forked_from", {}).get("package") == "wl-xcon"}
+    assert {rel.removesuffix("/") for rel in reconciled} == {
+        "tools/mutate.py", "tools/mutation_gate.py", "tools/suite_progress"}
+    for rel, names in CARRIED.items():
+        ours, theirs = (ROOT / rel).read_text(encoding="utf-8"), _show(xcon_root, reconciled[rel], rel)
+        for name in names:
+            assert _function(ours, name)[1] == _function(theirs, name)[1], f"{rel}: {name}"
+
+
 def test_the_mutation_tools_differ_from_wl_xcons_only_in_their_constants(xcon_root):
     """Each copy, with its provenance lines set aside, is wl-xcon's file at the commit they name,
-    except the assignments that name the package. An edit made here that is not one of those
-    constants shows as a line outside them."""
+    except the assignments that name the package and the functions `CARRIED` names. Any other edit
+    made here shows as a line outside them."""
     stray = []
     for rel, names in COPIED.items():
         lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
         commit, copy = _provenance(rel, lines)
-        shown = subprocess.run(
-            ["git", "-C", str(xcon_root), "show", f"{commit}:{rel}"],
-            capture_output=True, text=True,
-        )
-        assert shown.returncode == 0, (
-            f"{rel}: wl-xcon's checkout at {xcon_root} cannot show {commit}:{rel} "
-            f"(a shallow clone? CI checks wl-xcon out with its history): {shown.stderr.strip()}"
-        )
-        original = shown.stdout.splitlines()
+        shown = _show(xcon_root, commit, rel)
+        original = shown.splitlines()
         copy_allowed, copy_names = _spans(rel, "\n".join(copy) + "\n", names)
-        original_allowed, original_names = _spans(rel, shown.stdout, names)
+        original_allowed, original_names = _spans(rel, shown, names)
         assert copy_names == names and original_names == names, (
             f"{rel}: the allowed assignments {sorted(names)} are not all in both files "
             f"(copy {sorted(copy_names)}, wl-xcon {sorted(original_names)})"
         )
+        for name in CARRIED.get(rel, ()):
+            copy_allowed |= _function("\n".join(copy), name)[0]
+            original_allowed |= _function(shown, name)[0]
         matcher = difflib.SequenceMatcher(None, original, copy, autojunk=False)
         for tag, i1, i2, j1, j2 in matcher.get_opcodes():
             if tag == "equal":
@@ -203,12 +237,16 @@ def test_wl_xgameover_is_pinned_at_one_commit_everywhere(xgameover_root):
     theirs = yaml.safe_load((xgameover_root / "wl.yaml").read_text(encoding="utf-8"))
     assert [workflow["env"]["WL_XSAVEFILE_PIN"]] == [
         item["pinned_at"] for item in theirs["requires"] if item["name"] == "wl-xsavefile"]
-    for name, job in workflow["jobs"].items():
+    # The two that run no test of ours: what the mutation check sweeps from, and what it passed on.
+    aside = {"mutation-base", "mutation-judged"}
+    assert aside < set(workflow["jobs"])
+    for name, job in ((name, job) for name, job in workflow["jobs"].items() if name not in aside):
         checkouts = {step["with"]["repository"].partition("/")[2]: step["with"]["ref"] for step in job["steps"]
                      if "repository" in step.get("with", {})}
         assert checkouts == {"wl-xgameover": "${{ env.WL_XGAMEOVER_PIN }}", "wl-xsavefile": "${{ env.WL_XSAVEFILE_PIN }}",
                              "wl-xcon": "main", "wl-xtasks": "main"}, name
-        required = [step["env"] for step in job["steps"] if "WLXLF_REQUIRE_XCON" in step.get("env", {})]
+        required = [{key: value for key, value in step["env"].items() if key.startswith("WLXLF_")}
+                    for step in job["steps"] if "WLXLF_REQUIRE_XCON" in step.get("env", {})]
         assert required == [dict.fromkeys((f"WLXLF_REQUIRE_{which}" for which in (
             "XSAVEFILE", "XTASKS", "XCON", "XGAMEOVER")), "1")], name
     head = subprocess.run(["git", "-C", str(xgameover_root), "rev-parse", "HEAD"], capture_output=True, text=True)

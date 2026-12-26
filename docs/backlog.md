@@ -15,7 +15,7 @@ No ` — ` inside a field. Link a section, not a file, where one exists. `tests/
 
 **Finding one.** Grep the ID, a block, a repository (`wl-xcon`) or a file. The sections: brainstorms the PI asked to have later; features no plan covers yet; defects and review findings deliberately not fixed; debt; anything that needs the rig or other hardware; and asks of, or waits on, other repositories.
 
-**Next free ID: XO-012.**
+**Next free ID: XO-013.**
 
 ## Brainstorms queued for the PI
 

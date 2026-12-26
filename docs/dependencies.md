@@ -25,5 +25,5 @@ read from the project's own files is marked UNVERIFIED.
 
 - **wl-xcon** — its trial stream, and its simulated sessions in tests; read from `main`. License: Apache-2.0; this repository's `LICENSE` is a byte copy of its file (`tests/test_skeleton.py`).
 - **wl-xtasks** — each task's analysis declaration. License: Apache-2.0, as GitHub reports for westerberg-lab-be/wl-xtasks, read 2026-12-06.
-- **wl-xsavefile** — imported by wl-xgameover's rig-record reader, which the tests hold the live rows to (the live PC imports none of it); CI checks out its `main`, as wl-xcon's CI does. License: Apache-2.0, as GitHub reports for westerberg-lab-be/wl-xsavefile, read 2026-12-06.
+- **wl-xsavefile** — imported by wl-xgameover's rig-record reader, which the tests hold the live rows to (the live PC imports none of it); CI checks out the commit wl-xgameover pins. License: Apache-2.0, as GitHub reports for westerberg-lab-be/wl-xsavefile, read 2026-12-06.
 - **wl-sync** — imported by wl-xsavefile's readers; CI installs it alone at the commit wl-xsavefile's `pyproject.toml` pins. License: Apache-2.0, as GitHub reports for westerberg-lab-be/wl-sync, read 2026-12-06.
