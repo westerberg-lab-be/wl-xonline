@@ -12,7 +12,9 @@ runs only after every part of the run's sweep succeeded.
 since the previous push. When that push's check had failed, or was canceled, nothing swept its
 changes again, and the next push could pass over them.
 
-**A judged commit has all its history judged.** A push's sweep runs from the last judged commit to
+**A judged commit has every module changed before it judged**, but for what the gate never sweeps on
+a push: when only shared files changed (the gate itself, `mutate.py`, `pyproject.toml`), it sweeps no
+module and the marker is still set. The monthly full sweep covers those. A push's sweep runs from the last judged commit to
 its own, and the first from nothing: with no commit printed, the workflow sweeps every module. So
 one commit is enough to start from, and a run from before the marker existed, which may have
 passed over an earlier failure, counts for nothing.
